@@ -1,0 +1,44 @@
+/** VAE, NADE, MADE and GAN on tiny data (chapters 23 to 25). No drawing code. */
+import { dot, range, sum, type Mat, type Vec } from './math';
+import { sig } from './neuron';
+import { rng } from './rand';
+/* A small network with tanh hidden layers and a linear output, trained with Adam. */
+export interface Net { W: Mat[]; b: Vec[] }
+export const net = (sizes: number[], seed: number, s = 1): Net => { const r = rng(seed); return { W: sizes.slice(1).map((n, l) => range(n).map(() => range(sizes[l]).map(() => (s * r.n()) / Math.sqrt(sizes[l])))), b: sizes.slice(1).map((n, l) => range(n).map(() => (l < sizes.length - 2 ? s * r.n() : 0))) }; };
+export const run = (n: Net, x: Vec) => { const h = [x]; n.W.forEach((W, l) => { const a = W.map((w, i) => dot(w, h[l]) + n.b[l][i]); h.push(l < n.W.length - 1 ? a.map(Math.tanh) : a); }); return h; };
+export const out = (n: Net, x: Vec) => run(n, x).at(-1)!;
+export const zero = (n: Net): Net => ({ W: n.W.map((W) => W.map((w) => w.map(() => 0))), b: n.b.map((b) => b.map(() => 0)) });
+/** Adds the gradient to G, returns the gradient of the input. d is the gradient of the output. */
+export function back(n: Net, h: Vec[], d: Vec, G: Net) { for (let l = n.W.length - 1; l >= 0; l--) { if (l < n.W.length - 1) d = d.map((v, i) => v * (1 - h[l + 1][i] ** 2)); const x = h[l], e = x.map(() => 0); d.forEach((v, i) => { G.b[l][i] += v; const g = G.W[l][i], w = n.W[l][i]; for (let j = 0; j < x.length; j++) { g[j] += v * x[j]; e[j] += v * w[j]; } }); d = e; } return d; }
+export function adam(n: Net, eta: number, b1 = 0.9) { const m = zero(n), v = zero(n); let t = 0; return (G: Net) => { t++; const f = (p: Vec, g: Vec, a: Vec, b: Vec) => p.map((x, i) => { a[i] = b1 * a[i] + (1 - b1) * g[i]; b[i] = 0.99 * b[i] + 0.01 * g[i] ** 2; return x - (eta * a[i]) / (1 - b1 ** t) / (Math.sqrt(b[i] / (1 - 0.99 ** t)) + 1e-8); }); n.W = n.W.map((W, l) => W.map((w, i) => f(w, G.W[l][i], m.W[l][i], v.W[l][i]))); n.b = n.b.map((b, l) => f(b, G.b[l], m.b[l], v.b[l])); }; }
+const copy = (n: Net): Net => ({ W: n.W, b: n.b });
+/* VAE: points in the plane, two latent values */
+export const klStd = (mu: Vec, lv: Vec) => 0.5 * sum(mu.map((m, i) => Math.exp(lv[i]) + m * m - 1 - lv[i]));
+export const DATA2 = (n = 120, seed = 6) => { const r = rng(seed), C = [[-1.4, -0.9], [1.4, -0.9], [0, 1.5]]; return range(n).map((i) => ({ k: i % 3, x: [C[i % 3][0] + 0.18 * r.n(), C[i % 3][1] + 0.18 * r.n()] })); };
+export const S2 = 0.05;
+export interface Vae { e: Net; d: Net }
+export const encode = (m: Vae, x: Vec) => { const o = out(m.e, x); return { mu: o.slice(0, 2), lv: o.slice(2).map((v) => Math.max(-8, Math.min(4, v))) }; };
+export const reparam = (mu: Vec, lv: Vec, eps: Vec) => mu.map((m, i) => m + Math.exp(lv[i] / 2) * eps[i]);
+/** Loss of one example with a fixed eps, and its gradient. */
+export function vaeStep(m: Vae, x: Vec, eps: Vec, beta: number, GE: Net, GD: Net, w = 1) { const h = run(m.e, x), o = h.at(-1)!, mu = o.slice(0, 2), lv = o.slice(2).map((v) => Math.max(-8, Math.min(4, v))), z = reparam(mu, lv, eps), q = run(m.d, z), y = q.at(-1)!, rec = sum(y.map((v, i) => (v - x[i]) ** 2)) / (2 * S2), kl = klStd(mu, lv), dz = back(m.d, q, y.map((v, i) => (w * (v - x[i])) / S2), GD), dmu = mu.map((v, i) => dz[i] + w * beta * v), dlv = lv.map((v, i) => (o[2 + i] === v ? dz[i] * 0.5 * Math.exp(v / 2) * eps[i] + w * beta * 0.5 * (Math.exp(v) - 1) : 0)); back(m.e, h, [...dmu, ...dlv], GE); return { rec, kl }; }
+export function trainVae(beta: number, steps = 600, every = 60, seed = 3) { const D = DATA2(), r = rng(seed), m: Vae = { e: net([2, 12, 4], seed), d: net([2, 12, 2], seed + 1) }, ae = adam(m.e, 0.02), ad = adam(m.d, 0.02), o: { m: Vae; rec: number; kl: number }[] = [], look = () => { const q = rng(77); let a = 0, b = 0; for (const { x } of D) { const s = vaeStep(m, x, [q.n(), q.n()], beta, zero(m.e), zero(m.d)); a += s.rec / D.length; b += s.kl / D.length; } o.push({ m: { e: copy(m.e), d: copy(m.d) }, rec: a, kl: b }); }; look(); for (let t = 1; t <= steps; t++) { const GE = zero(m.e), GD = zero(m.d); for (let i = 0; i < 24; i++) vaeStep(m, D[r.int(D.length)].x, [r.n(), r.n()], beta, GE, GD, 1 / 24); ae(GE); ad(GD); if (t % every === 0) look(); } return o; }
+/* NADE */
+export interface Nade { W: Mat; b: Vec; V: Mat; c: Vec; h1?: Vec }
+export function nade(m: Nade, x: Vec) { let a = [...m.b]; const H: Vec[] = [], y: Vec = []; x.forEach((v, k) => { const h = a.map(sig); H.push(h); y.push(sig(dot(m.V[k], h) + m.c[k])); a = a.map((q, i) => q + m.W[i][k] * v); }); return { H, y, ll: sum(x.map((v, k) => Math.log(v ? y[k] : 1 - y[k]))) }; }
+export function nadeGrad(m: Nade, x: Vec) { const { H, y } = nade(m, x), d = m.b.length, n = x.length, G = { W: m.W.map((w) => w.map(() => 0)), b: m.b.map(() => 0), V: m.V.map((v) => v.map(() => 0)), c: m.c.map(() => 0) }; let da = Array(d).fill(0); for (let k = n - 1; k >= 0; k--) { for (let i = 0; i < d; i++) G.W[i][k] += da[i] * x[k]; const e = y[k] - x[k]; G.c[k] = e; for (let i = 0; i < d; i++) { G.V[k][i] = e * H[k][i]; da[i] += e * m.V[k][i] * H[k][i] * (1 - H[k][i]); } } G.b = da; return G; }
+export function trainNade(data: Vec[], d = 16, steps = 2000, eta = 0.8, seed = 4) { const r = rng(seed), n = data[0].length, M = (a: number, b: number) => range(a).map(() => range(b).map(() => 0.3 * r.n())); let m: Nade = { W: M(d, n), b: Array(d).fill(0).map(() => 0.3 * r.n()), V: M(n, d), c: Array(n).fill(0) }; for (let t = 0; t < steps; t++) { const G = data.map((x) => nadeGrad(m, x)), g = (f: (q: (typeof G)[0]) => number) => (eta * sum(G.map(f))) / data.length; m = { W: m.W.map((w, i) => w.map((v, j) => v - g((q) => q.W[i][j]))), b: m.b.map((v, i) => v - g((q) => q.b[i])), V: m.V.map((w, i) => w.map((v, j) => v - g((q) => q.V[i][j]))), c: m.c.map((v, i) => v - g((q) => q.c[i])) }; } return m; }
+export function sampleNade(m: Nade, seed: number) { const r = rng(seed), n = m.c.length, x: Vec = [], p: Vec = [], u: Vec = []; for (let k = 0; k < n; k++) { const y = nade(m, [...x, ...Array(n - k).fill(0)]).y[k]; p.push(y); u.push(r.u()); x.push(+(u[k] < y)); } return { x, p, u }; }
+/** 3 x 3 pictures: rows, columns and the two diagonals. */
+export const PIC3: Vec[] = [[1, 1, 1, 0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 1, 1, 0, 0, 0], [0, 0, 0, 0, 0, 0, 1, 1, 1], [1, 0, 0, 1, 0, 0, 1, 0, 0], [0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 0, 1, 0, 0, 1, 0, 0, 1], [1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0, 1, 0, 1, 0, 1, 0, 0]];
+/* MADE: numbers of the layers, first the inputs 1..n. The output k may only see numbers < k. */
+export const masks = (m: number[][]) => m.slice(1).map((cur, l) => cur.map((c) => m[l].map((p) => (l === m.length - 2 ? p < c : p <= c))));
+/** Which inputs can influence each output? */
+export function seen(M: boolean[][][]) { let S = M[0].map((r) => r.map((v) => v)); for (const m of M.slice(1)) S = m.map((r) => S[0].map((_, j) => r.some((v, i) => v && S[i][j]))); return S; }
+/* GAN in one dimension */
+export const gauss = (x: number, m: number, s: number) => Math.exp(-0.5 * ((x - m) / s) ** 2) / (s * Math.sqrt(2 * Math.PI));
+export const dens = { one: (x: number) => gauss(x, 1.5, 0.6), two: (x: number) => 0.5 * gauss(x, -2, 0.45) + 0.5 * gauss(x, 2, 0.45) };
+export const drawReal = (k: 'one' | 'two', r: ReturnType<typeof rng>) => (k === 'one' ? 1.5 + 0.6 * r.n() : (r.u() < 0.5 ? -2 : 2) + 0.45 * r.n());
+/** Kullback-Leibler divergence and Jensen-Shannon divergence on a grid. */
+export function gap(p: Vec, q: Vec, dx: number) { const kl = (a: Vec, b: Vec) => dx * sum(a.map((v, i) => (v > 1e-300 ? v * Math.log(v / Math.max(b[i], 1e-300)) : 0))), m = p.map((v, i) => (v + q[i]) / 2), best = p.map((v, i) => v / (v + q[i] || 1)), C = dx * sum(p.map((v, i) => (v > 1e-300 ? v * Math.log(v / (v + q[i])) : 0) + (q[i] > 1e-300 ? q[i] * Math.log(q[i] / (v + q[i])) : 0))); return { best, C, jsd: (kl(p, m) + kl(q, m)) / 2 }; }
+export interface Gan { G: Net; D: Net }
+export function trainGan(kind: 'one' | 'two', kD: number, sat: boolean, etaG = 0.01, steps = 600, every = 20, seed = 1) { const r = rng(seed), g: Gan = { G: net([1, 12, 1], seed + 10, 1), D: net([1, 16, 1], seed + 20, 1.5) }, aG = adam(g.G, etaG, 0.5), aD = adam(g.D, 0.02, 0.5), B = 48, o: Gan[] = [{ G: copy(g.G), D: copy(g.D) }]; for (let t = 1; t <= steps; t++) { for (let k = 0; k < kD; k++) { const Z = zero(g.D); for (let i = 0; i < B; i++) { const a = run(g.D, [drawReal(kind, r)]), b = run(g.D, [out(g.G, [r.n()])[0]]); back(g.D, a, [(sig(a.at(-1)![0]) - 1) / B], Z); back(g.D, b, [sig(b.at(-1)![0]) / B], Z); } aD(Z); } const Z = zero(g.G), no = zero(g.D); for (let i = 0; i < B; i++) { const h = run(g.G, [r.n()]), q = run(g.D, [h.at(-1)![0]]), s = sig(q.at(-1)![0]); back(g.G, h, back(g.D, q, [(sat ? -s : s - 1) / B], no), Z); } aG(Z); if (t % every === 0) o.push({ G: copy(g.G), D: copy(g.D) }); } return o; }

@@ -1,0 +1,325 @@
+---
+n: 25
+title: Generative adversarial networks
+blurb: What if a second network decides whether the generated pictures are good enough?
+part: Probabilistic and generative models
+source: Lecture 23
+---
+## The problem
+
+RBMs, VAEs and autoregressive models all work with a formula for probabilities: $P(X,H)$, $P(X\mid z)$ or $P(X)$. That formula has to be tractable in some way, and it always costs something: Markov chains, a lower bound, or slow generation.
+
+But what if we only want **samples**? New pictures that look like the training pictures. We don't need to know how likely each one is.
+
+A simple approach: draw $z$ from $\mathcal N(0,I)$ and send it through a network, $x=G(z)$. A sufficiently complex network can turn the normal distribution into almost anything (remember the ring in chapter 23). Only one thing is missing: a loss. How do we tell the network whether its picture looks real? There is no target picture for a given $z$.
+
+## The intuition
+
+:::idea
+Let a second network judge. The **discriminator** learns to tell real pictures from generated ones. The **generator** learns to fool it. The judge is the loss function, and it improves along with the generator.
+:::
+
+:::intuition[A forger and an expert]
+A forger paints pictures, and an expert has to recognise them. At first, both are poor. The expert learns to spot clumsy forgeries. The forger learns which mistakes gave them away. In the end, the forgeries are so good that the expert can only guess.
+
+**Where the analogy breaks down**
+- The forger only hears "real" or "fake". The generator gets more: the gradient tells it in which direction each pixel should change.
+- The forger has seen originals. The generator never sees a real picture. All it knows comes through the discriminator.
+:::
+
+## The two players
+
+| Symbol | Meaning |
+|---|---|
+| $z$ | noise, drawn from $p(z)=\mathcal N(0,I)$ |
+| $G_\phi(z)$ | generator with parameters $\phi$. It outputs a picture |
+| $D_\theta(x)$ | discriminator with parameters $\theta$. It outputs the probability that $x$ is real |
+| $p_{\text{data}}$ | distribution of the real pictures |
+| $p_G$ | distribution of the generated pictures |
+
+**The discriminator** is a classifier with two classes. It should give high values to real pictures and low ones to generated pictures:
+
+$$
+\begin{aligned}\max_\theta\;&\mathbb E_{x\sim p_{\text{data}}}[\log D_\theta(x)]\\&+\mathbb E_{z\sim p(z)}[\log(1-D_\theta(G_\phi(z)))]\end{aligned}
+$$
+
+That is the negative cross-entropy.
+
+**The generator** wants the opposite: $D_\theta(G_\phi(z))$ should be high. It only influences the second term. Together, they play a **minimax game**:
+
+:::formula[Objective of a GAN]
+$$
+\begin{aligned}\min_\phi\max_\theta\;&\mathbb E_{x\sim p_{\text{data}}}[\log D_\theta(x)]\\&+\mathbb E_{z\sim p(z)}[\log(1-D_\theta(G_\phi(z)))]\end{aligned}
+$$
+:::
+
+GANs were introduced by [Goodfellow and colleagues (2014)](https://arxiv.org/abs/1406.2661).
+
+### A better loss for the generator
+
+At the start, the generated pictures are poor and $D(G(z))$ is close to 0. This is exactly when the generator needs a strong signal. But $\log(1-D)$ gives almost none. Write $D=\sigma(a)$, where $a$ is the last value before the sigmoid (the **logit**):
+
+$$
+\begin{aligned}\frac{\partial}{\partial a}\log(1-\sigma(a))&=-D\\\frac{\partial}{\partial a}\big(-\log\sigma(a)\big)&=-(1-D)\end{aligned}
+$$
+
+For $D\approx0$, the first slope is almost 0. The second is almost $-1$. So in practice the generator **maximises $\log D(G(z))$** instead of minimising $\log(1-D(G(z)))$. Both want a large $D(G(z))$, but the second way learns when it matters.
+
+::viz{name=25-loss}
+
+:::note[Where the slope vanishes]
+The lecture says that the curve of $\log(1-D)$ is flat near $D=0$. Its slope with respect to $D$ is $-1$ there, which isn't 0. (For $-\log D$ it is $-1/D$, so very large.) It is the slope with respect to the logit that vanishes, and this is the one that is passed back.
+:::
+
+### The algorithm
+
+Repeat:
+
+1. **$k$ times:** draw $m$ noise vectors and $m$ real pictures. Update the discriminator by gradient **ascent** on
+$$
+\frac1m\sum_{i=1}^m\Big[\log D(x^{(i)})+\log\big(1-D(G(z^{(i)}))\big)\Big]
+$$
+2. **Once:** draw $m$ new noise vectors. Update the generator by gradient ascent on
+$$
+\frac1m\sum_{i=1}^m\log D\big(G(z^{(i)})\big)
+$$
+
+In step 2, the gradient flows *through* the discriminator into the generator. But the discriminator's parameters stay fixed.
+
+::viz{name=25-gan}
+
+:::beyond[mode collapse]
+Try start C with the settings of the animation. For a long time, the generator serves only one of the two hills. This is called **mode collapse**: the generator finds something that fools the discriminator and always produces that. The [tutorial by Goodfellow (2016)](https://arxiv.org/abs/1701.00160) discusses reasons and remedies. [Salimans and colleagues (2016)](https://arxiv.org/abs/1606.03498) let the discriminator look at a whole mini-batch, so that it notices when all samples are alike.
+:::
+
+## An architecture that works: DCGAN
+
+For pictures, both players are convolutional networks. The generator starts with $z$ and enlarges it step by step to a picture. The discriminator is an ordinary CNN with one output. The guidelines of [Radford and colleagues (2015)](https://arxiv.org/abs/1511.06434) made the training much more stable:
+
+- No pooling. The discriminator uses convolutions with stride, the generator *fractionally-strided* convolutions (also called transposed convolutions), which enlarge.
+- Batch normalisation in both networks.
+- No fully connected hidden layers in deeper networks.
+- Generator: ReLU in all layers, tanh at the output.
+- Discriminator: leaky ReLU in all layers.
+
+## The theory: what does a GAN minimise?
+
+At the end, we would like $p_G=p_{\text{data}}$. Is this really the best solution of the game? Let $V(G,D)$ be the objective and
+
+$$
+C(G)=\max_DV(G,D)
+$$
+
+its value against the best possible discriminator.
+
+:::key[Theorem]
+$C(G)$ reaches its global minimum if and only if $p_G=p_{\text{data}}$. The minimum is $-\log4$.
+:::
+
+**Step 1: write everything as an integral over $x$.** Drawing $z$ and computing $x=G(z)$ is the same as drawing $x$ from $p_G$:
+
+$$
+\begin{aligned}V(G,D)=\int\big[&p_{\text{data}}(x)\log D(x)\\&+p_G(x)\log(1-D(x))\big]dx\end{aligned}
+$$
+
+:::derive[Step 2: the best discriminator]
+For each $x$, we can choose $D(x)$ freely. So maximise the expression in the integral at each point. With $p=p_{\text{data}}(x)$ and $q=p_G(x)$:
+
+$$
+\begin{aligned}\frac{d}{dD}\big[p\log D+q\log(1-D)\big]&=0\\\frac pD-\frac q{1-D}&=0\\p(1-D)&=qD\\D&=\frac p{p+q}\end{aligned}
+$$
+
+The second derivative is negative, so it is a maximum.
+:::
+
+:::formula[Best discriminator]
+$$
+D^*_G(x)=\frac{p_{\text{data}}(x)}{p_{\text{data}}(x)+p_G(x)}
+$$
+:::
+
+:::derive[Step 3: insert it]
+$$
+\begin{aligned}C(G)=\int\Big[&p\log\frac p{p+q}\\&+q\log\frac q{p+q}\Big]dx\end{aligned}
+$$
+
+We want the mean $\frac{p+q}2$ in the denominator. Write $\log\frac p{p+q}=\log\frac p{(p+q)/2}-\log2$. Both densities integrate to 1, so $-\log2$ appears twice:
+
+$$
+\begin{aligned}C(G)&=-\log4+\text{KL}\Big(p\,\Big\|\,\frac{p+q}2\Big)\\&\quad+\text{KL}\Big(q\,\Big\|\,\frac{p+q}2\Big)\end{aligned}
+$$
+:::
+
+**Step 4: conclude.** KL divergences are never negative, so $C(G)\ge-\log4$.
+
+- **If** $p_G=p_{\text{data}}$, both divergences are 0, and $C(G)=-\log4$. This is the minimum.
+- **Only if:** when $C(G)=-\log4$, both divergences must be 0. Then $p=\frac{p+q}2$, so $p=q$.
+
+The two divergences together are twice the **Jensen–Shannon divergence**:
+
+:::formula[What the generator minimises]
+$$
+C(G)=-\log4+2\,\text{JSD}(p_{\text{data}}\|p_G)
+$$
+
+$$
+\begin{aligned}\text{JSD}(p\|q)&=\tfrac12\text{KL}\Big(p\,\Big\|\,\frac{p+q}2\Big)\\&\quad+\tfrac12\text{KL}\Big(q\,\Big\|\,\frac{p+q}2\Big)\end{aligned}
+$$
+:::
+
+At the optimum, $D^*(x)=\tfrac12$ everywhere. The expert can only guess.
+
+::viz{name=25-best}
+
+Two warnings. The theorem assumes a perfect discriminator and a generator that can represent any distribution. Real training has neither, and it may swing back and forth instead of converging. And with the modified loss of the generator, the game is no longer exactly this one.
+
+:::beyond[Wasserstein GAN]
+If the real and the generated distribution don't overlap at all, the JSD is always $\log2$, however far apart they are. So it gives no direction. The **Wasserstein distance** measures how far the probability mass has to be moved, and it shrinks steadily as the two approach each other. [Arjovsky and colleagues (2017)](https://arxiv.org/abs/1701.07875) build a GAN on it, the WGAN.
+:::
+
+## What GANs can do
+
+- **Walk through the latent space.** Take two vectors $z_1,z_2$ and generate pictures for $\lambda z_1+(1-\lambda)z_2$. The pictures change smoothly from one into the other. So the generator hasn't just memorised pictures.
+- **Calculate with pictures.** In the DCGAN paper, *smiling woman − neutral woman + neutral man* gives a smiling man. Each term is the average of three $z$ vectors. This recalls the word vectors in chapter 11.
+- **Translate pictures.** With a picture instead of only noise as input, a GAN turns maps into aerial photos, sketches into handbags and day into night ([Isola and colleagues, 2016](https://arxiv.org/abs/1611.07004)).
+
+## All generative models at a glance
+
+The comparison from the lecture:
+
+| | RBM | VAE | NADE, MADE | GAN |
+|---|---|---|---|---|
+| Abstraction | yes | yes | no | no |
+| Generation | yes | yes | yes | yes |
+| $P(X)$ | intractable | intractable (bound) | exact | not available |
+| Sampling | Markov chain | fast | slow | fast |
+| Graph | undirected | directed | directed | directed |
+| Objective | KL (likelihood) | KL (bound) | KL (likelihood) | JSD |
+| Assumption | $X$ independent given $h$ | $X$ independent given $z$ | none | none |
+| Samples (view of the lecture, 2018) | poor | fair | good | best |
+
+"KL" fits because maximising the likelihood is the same as minimising $\text{KL}(p_{\text{data}}\|p_{\text{model}})$.
+
+Another way to sort them, after Goodfellow's tutorial: models with an **explicit** density (exact: NADE, MADE; approximated: VAE, RBM) and with an **implicit** one (GAN). There are also mixtures, such as [adversarial autoencoders](https://arxiv.org/abs/1511.05644), [PixelVAE](https://arxiv.org/abs/1611.05013) and [PixelGAN autoencoders](https://arxiv.org/abs/1706.00531).
+
+:::beyond[what came next: flows and diffusion]
+**Normalising flows** turn noise into data with an *invertible* function $x=f(z)$. Then the exact density follows from the change of variables:
+
+$$
+\log p(x)=\log p(z)-\log\left|\det\frac{\partial f}{\partial z}\right|
+$$
+
+The art lies in choosing functions with a cheap determinant ([Rezende and Mohamed, 2015](https://arxiv.org/abs/1505.05770), [Dinh and colleagues, 2016](https://arxiv.org/abs/1605.08803)).
+
+**Diffusion models** destroy a picture step by step with a little noise. A network learns to undo a single step. To generate, start with pure noise and apply the network many times ([Sohl-Dickstein and colleagues, 2015](https://arxiv.org/abs/1503.03585), [Ho and colleagues, 2020](https://arxiv.org/abs/2006.11239)). Training is a simple regression on the noise, without an opponent. In return, generating takes many steps.
+:::
+
+## Worked example
+
+:::example[Three possible values]
+Let $x$ take only three values, with $p_{\text{data}}=(0.5,0.3,0.2)$ and $p_G=(0.2,0.3,0.5)$.
+
+**Best discriminator:**
+
+$$
+D^*=\Big(\tfrac{0.5}{0.7},\tfrac{0.3}{0.6},\tfrac{0.2}{0.7}\Big)=(0.714,\;0.5,\;0.286)
+$$
+
+**Value of the game:**
+
+$$
+\begin{aligned}C&=0.5\ln0.714+0.3\ln0.5+0.2\ln0.286\\&\quad+0.2\ln0.286+0.3\ln0.5\\&\quad+0.5\ln0.714\\&=-1.253\end{aligned}
+$$
+
+**Compare:** $-\ln4=-1.386$. The difference is $0.133=2\,\text{JSD}$, so $\text{JSD}=0.066$.
+
+**What should the generator do?** Produce the first value more often, because $D^*$ is highest there. With $p_G=p_{\text{data}}$, all three scores would be $0.5$.
+:::
+
+## In code
+
+```python
+import numpy as np
+
+p, q = np.array([.5, .3, .2]), np.array([.2, .3, .5])
+D = p / (p + q)
+V = lambda D: (p * np.log(D) + q * np.log(1 - D)).sum()
+kl = lambda a, b: (a * np.log(a / b)).sum()
+jsd = (kl(p, (p + q) / 2) + kl(q, (p + q) / 2)) / 2
+print(D.round(3), V(D).round(3), jsd.round(3))            # -1.253 0.066
+assert np.isclose(V(D), -np.log(4) + 2 * jsd)
+rng = np.random.default_rng(0)
+assert all(V(rng.uniform(.01, .99, 3)) <= V(D) for _ in range(1000))   # no other D is better
+
+# a GAN on the three values: the generator has one score per value
+sig = lambda x: 1 / (1 + np.exp(-x))
+g, d = np.log(q), np.zeros(3)
+for step in range(4000):
+    pg = np.exp(g) / np.exp(g).sum()
+    for _ in range(5):
+        d += 0.5 * (p * (1 - sig(d)) - pg * sig(d))       # ascent on V
+    r = np.log(sig(d))                                    # reward: log D
+    g += 0.05 * pg * (r - pg @ r)                         # ascent on E[log D]
+print(pg.round(2), sig(d).round(2))                       # close to p, and 0.5 everywhere
+assert np.allclose(pg, p, atol=0.02)
+```
+
+## Common mistakes
+
+:::trap[Easy to get wrong]
+- **Updating the discriminator in the generator's step.** The gradient passes through it, but only $\phi$ changes.
+- **Reading the loss as a measure of quality.** Both losses depend on the current opponent. A falling loss of the generator doesn't have to mean better pictures.
+- **"$D=0.5$ means that the discriminator is bad."** At the optimum, it can't do better. (An untrained one also says 0.5, though.)
+- **"The JSD is the sum of the two divergences."** It is half of it. So $C(G)=-\log4+2\,\text{JSD}$.
+- **Expecting to get $P(x)$.** A GAN only produces samples.
+- **Pretty samples mean that everything was learnt.** After mode collapse, single samples look good, but the variety is missing.
+:::
+
+## How it compares
+
+| | VAE | GAN |
+|---|---|---|
+| Second network | encoder | discriminator |
+| Is it needed for generating? | no | no |
+| Loss | fixed formula | learnt by the opponent |
+| From picture to $z$ | encoder | not possible directly |
+| Training | stable | delicate balance |
+| Typical flaw | blurred pictures | missing variety |
+
+## Practice
+
+::::practice[Try these before opening the answers]
+1. $D(G(z))=0.02$. How large are the slopes of the two generator losses with respect to the logit?
+
+:::answer
+$0.02$ for $\log(1-D)$ and $0.98$ for $-\log D$. That is a factor of 49.
+:::
+
+2. $p_{\text{data}}$ and $p_G$ don't overlap. What are $D^*$, $C(G)$ and the JSD?
+
+:::answer
+$D^*=1$ on real and 0 on generated data. $C(G)=0$. So $\text{JSD}=\tfrac12\log4=\log2$, the largest possible value.
+:::
+
+3. Why does the generator not simply produce copies of training pictures?
+
+:::answer
+It never sees them, only gradients of the discriminator. It isn't impossible, though. That is why people look at walks through the latent space and compare samples with their closest training pictures.
+:::
+
+4. You need the probability of a given picture, to find unusual ones. Which model?
+
+:::answer
+An autoregressive one (or a flow), because it gives exact values. A VAE provides a lower bound, a GAN nothing at all.
+:::
+::::
+
+## In short
+
+:::summary
+- A GAN has a generator that turns noise into data, and a discriminator that tells real from generated.
+- They play a minimax game. In practice, the generator maximises $\log D(G(z))$, because $\log(1-D)$ gives almost no gradient at the start.
+- The best discriminator is $p_{\text{data}}/(p_{\text{data}}+p_G)$. Against it, the generator minimises $-\log4+2\,\text{JSD}$, with the minimum at $p_G=p_{\text{data}}$.
+- GANs generate fast, but give no $P(x)$. Training is delicate, and variety can get lost.
+- RBMs, VAEs, autoregressive models and GANs each give up something else.
+:::

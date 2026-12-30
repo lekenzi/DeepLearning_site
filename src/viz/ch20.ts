@@ -1,0 +1,23 @@
+import { C, big, circle, f, mix, nums, panels, stats, svg, text, bars, type Viz } from './kit';
+import { FOUR, cliques, four, neighbours, reach, type Edge } from '../lib/graph';
+import { sum } from '../lib/math';
+import { dag } from './ch19';
+const P4: Record<string, [number, number]> = { A: [150, 34], B: [262, 118], C: [150, 202], D: [38, 118] }, E4: Edge[] = [['A', 'B'], ['B', 'C'], ['C', 'D'], ['D', 'A']], MID = [[222, 62], [222, 180], [78, 180], [78, 62]];
+const F = (s: any) => { const M = ['f1', 'f2', 'f3', 'f4'].map((k) => nums(s[k])); return M.every((m) => m.length === 4 && m.every((v) => v > 0 && v <= 1e4)) ? M : null; };
+const PG: Record<string, [number, number]> = { E: [40, 60], A: [150, 40], F: [285, 60], D: [90, 130], B: [215, 130], C: [150, 205], G: [30, 190] }, base: Edge[] = [['A', 'E'], ['A', 'F'], ['B', 'F'], ['A', 'B'], ['A', 'D'], ['D', 'E'], ['B', 'C'], ['C', 'D']], more: Edge[] = [['E', 'G'], ['A', 'G'], ['D', 'G']];
+const pick = (s: any) => { const E = s.g ? [...base, ...more] : base, V = [...new Set(E.flat())].sort(), a = String(s.a).toUpperCase().trim(), Z = new Set([...String(s.z).toUpperCase()].filter((x) => V.includes(x))); return V.includes(a) && !Z.has(a) ? { E, V, a, Z } : { V }; };
+export default {
+  '20-factors': {
+    title: 'From factors to probabilities', ms: 700, steps: () => 17, start: 16,
+    controls: [{ k: 'f1', type: 'text', label: 'φ(A,B) for 00, 01, 10, 11', v: FOUR[0].join(' ') }, { k: 'f2', type: 'text', label: 'φ(B,C)', v: FOUR[1].join(' ') }, { k: 'f3', type: 'text', label: 'φ(C,D)', v: FOUR[2].join(' ') }, { k: 'f4', type: 'text', label: 'φ(D,A)', v: FOUR[3].join(' ') }],
+    draw: (s, k) => { const M = F(s); if (!M) return '<p>Each factor needs four positive numbers.</p>'; const R = four(M), done = k === 16, i = done ? R.p.indexOf(Math.max(...R.p)) : k, c = R.C[i], v: any = { A: c.a, B: c.b, C: c.c, D: c.d }, code = (x: any) => `${x.a}${x.b}${x.c}${x.d}`, shown = done ? 16 : k + 1, h = 13.5, top = done ? Math.max(...R.p) : Math.log10(Math.max(...R.w) + 1);
+      return panels(s, [dag(P4, E4, (n) => ({ c: v[n] ? mix(C.bad, 0.45) : mix(C.ok, 0.35) }), { undirected: true }) + E4.map((_, j) => text(MID[j][0], MID[j][1], big(c.f[j]), { sz: 14, m: 1, b: 1, c: C.a })).join('') + text(150, 123, `case ${code(c)}`, { sz: 13, c: C.mut }), R.C.slice(0, shown).map((x, j) => { const V = done ? R.p[j] : Math.log10(R.w[j] + 1); return text(36, 15 + j * (h + 1), code(x), { sz: 12, an: 'end', m: 1, c: j === i ? C.a : C.ink }) + `<rect x="42" y="${4 + j * (h + 1)}" width="${(150 * V) / top + 0.5}" height="${h - 2}" fill="${j === i ? C.a : C.q}"/>` + text(200, 15 + j * (h + 1), done ? f(R.p[j], 4) : big(R.w[j]), { sz: 12, an: 'start', m: 1 }); }).join('')], 300, 240, 'Graph of four students and all sixteen cases') + `<p class="key"><span><i style="background:${C.ok}"></i>0: no misconception</span><span><i style="background:${C.bad}"></i>1: misconception</span></p>` + stats([['Product of the factors', c.f.map(big).join(' · ') + ' = ' + big(R.w[i])], ['Z', done ? big(R.Z) : '…'], ['P(A = 1)', done ? f(sum(R.C.map((x, j) => x.a * R.p[j]))) : '…']]); },
+    say: (_, k) => (k === 16 ? 'Divide by the sum Z, and the products become probabilities. The most likely case is highlighted.' : 'Multiply the four numbers on the edges. The bars show the size of the product on a logarithmic scale.'),
+  },
+  '20-separation': {
+    title: 'Who can influence whom?',
+    controls: [{ k: 'a', type: 'text', label: 'Start from', v: 'E' }, { k: 'z', type: 'text', label: 'Observed (letters)', v: 'AD' }, { k: 'g', type: 'check', label: 'Add student G', v: false }],
+    draw: (s) => { const q = pick(s) as any; if (!q.a) return `<p>Start from one of ${q.V.join(', ')} that isn’t observed.</p>`; const S = reach(q.E, q.a, q.Z); return svg(330, 232, dag(PG, q.E, (n) => ({ c: q.Z.has(n) ? mix(C.k, 0.45) : S.has(n) ? mix(C.ok, 0.4) : C.soft, ring: n === q.a ? C.q : undefined }), { undirected: true, hot: (x, y) => (S.has(x) && S.has(y) ? C.ok : null) }), 'Undirected graph of study groups') + `<p class="key"><span><i style="background:${C.q}"></i>ring: start</span><span><i style="background:${C.k}"></i>observed</span><span><i style="background:${C.ok}"></i>can be reached</span></p>` + stats([[`Independent of ${q.a}`, q.V.filter((v: string) => !S.has(v) && !q.Z.has(v)).join(', ') || 'none'], [`Markov blanket of ${q.a}`, neighbours(q.E, q.a).sort().join(', ')], ['Maximal cliques', cliques(q.V, q.E).map((c) => c.join('')).sort().join(', ')]]); },
+    say: () => 'Observed nodes are walls. Two nodes are independent, given the observed ones, if every path between them runs into a wall.',
+  },
+} satisfies Record<string, Viz>;

@@ -128,3 +128,46 @@
 - **Page 56.** The formula for cross-attention leaves out $\sqrt{d_k}$.
 - **Page 61.** Self-attention is permutation-*equivariant*, not permutation-invariant: if the words are swapped, the outputs are swapped too.
 - **Page 63.** Sine and cosine of a pair share the frequency $10000^{-2i/d}$. The slide has $2i+1$ in the cosine. The index $i$ runs from 0 to 255.
+
+### Chapter 19
+- **Lecture 17, page 21.** The denominator of $P(Y\mid X_1,\dots,X_n)$ must be a sum over $Y$, not over $X_1,\dots,X_n$. And $P(Y,X_1)=P(Y)P(X_1)$ is independence, not conditional independence.
+- **Lecture 17, page 50.** $0.513$ is $P(l^1\mid i^0,d^0)$, for the easy course. The page prints $d^1$, for which the value is $0.202$. The sum shown is $P(l^1,i^0,d^0)$ and still has to be divided by $P(i^0,d^0)$.
+- **Lecture 17, page 52.** The last line prints $P(l^1\mid l^0,g^3)$. The value $0.079$ belongs to $P(i^1\mid l^0,g^3)$.
+- **Lecture 17, page 57.** In naive Bayes with a binary class, each binary feature adds 2 parameters, not 3.
+
+### Chapter 20
+- **Lecture 18, page 25.** The left side of $\phi_1(X,Z)\,\phi_2(Y,Z)$ must be $P(X,Y,Z)$, not $P(X)$.
+- **Lecture 18, pages 16–18.** In all four tables, the rows are labelled $a,b$. For $\phi_2$, $\phi_3$ and $\phi_4$ they mean $b,c$, then $c,d$, then $d,a$.
+
+### Chapter 21
+- **Lecture 19, page 42.** In the partition function, the sum over $h_2$ must start at 0. The summand has to be the product of the factors, not $P(V,H)$, or the result would be 1.
+- **Lecture 19, page 48.** The bias term in $\beta$ must be $b_jv_j$, not $b_iv_i$.
+- **Lecture 19, pages 43–50.** The first index of $w_{ij}$ stands for the visible unit at first and for the hidden unit later. This site always puts the visible unit first.
+- **Lecture 19, page 65.** For a city of 10 million people, $P(X)=1/10\,\text{M}$, not $1/10\,\text{K}$.
+
+### Chapter 22
+- **Lecture 20, pages 9–11.** The columns of the table should be $X_{i-1}$ and $X_i$, not $X_{i-1}$ and $X_{i-2}$.
+- **Lecture 20, page 33.** For a visible unit, $z=\sigma(\sum_iw_{ij}h_i+b_j)$, with the hidden units and the visible bias. The page has $v$ and $c$.
+- **Lecture 20, page 35.** Detailed balance is $\pi(x)p_{xy}=\pi(y)p_{yx}$. The right side has $\pi(x)$. Page 36 is correct.
+- **Lecture 20, page 53.** The sums run over $i$, but the samples are labelled $v^{(k)}$.
+- **Lecture 20, page 60.** The update of $W$ lacks the transpose: $\sigma(W\tilde v+c)\,\tilde v^\top$. Starting with $W=0$ makes all hidden units alike. Small random weights are better.
+
+### Chapter 23
+- **Lecture 21, page 16.** $P(x_i)=\int P(z)P(x_i\mid z)\,dz$ isn't equal to $-\mathbb E_Q[\log P(x_i\mid z)]$. The second is the reconstruction loss. The connection is the lower bound on page 27.
+- **Lecture 21, page 23.** $P(X)$ stands on the right side of the formula, not on the left.
+- **Lecture 21, page 27.** Maximising the lower bound is the same as maximising $\log P(X)$ only if $Q$ equals the true posterior.
+- **Lecture 21, pages 31 and 34.** The factor $\tfrac12$ in front of $\|X_i-f_\phi(z)\|^2$ is missing.
+- **Lecture 21, page 34.** The model should be $f_\phi(\mu(X)+\Sigma(X)^{1/2}\epsilon)$, not with $\Sigma(X)\,\epsilon$.
+- **Lecture 21, page 35.** $\epsilon$ is drawn from $\mathcal N(0,I)$, as in the figure. The text says $\mathcal N(\mu(X),\Sigma(X))$.
+
+### Chapter 24
+- **Lecture 22, page 3.** In a VAE, $P(x\mid z)=\mathcal N(f_\phi(z),I)$, not $\mathcal N(0,I)$.
+- **Lecture 22, page 7.** $W_{\cdot,<k}$ contains the first $k-1$ columns, not the first $k$.
+- **Lecture 22, page 8.** $V_k$ must be $1\times d$ so that $V_kh_k$ is a number, and $c_k$ is a single number, not a vector. The count $nd+n$ on the page is right.
+- **Lecture 22, pages 4 and 9.** The product runs over $i$, but the condition says $x_{<k}$.
+
+### Chapter 25
+- **Lecture 23, page 13.** The slope of $\log(1-D)$ with respect to $D$ is $-1$ near $D=0$, not almost 0. It vanishes with respect to the logit, which is what counts for backpropagation.
+- **Lecture 23, page 16.** The first author of DCGAN is Radford, not "Redford".
+- **Lecture 23, page 24.** The third line needs a minus in front of both integrals. As printed, they cancel. The result $-\log4$ is right.
+- **Lecture 23, page 31.** The sum of the two KL divergences is $2\,\text{JSD}$, not $\text{JSD}$.
