@@ -63,7 +63,7 @@ Then the results arrived:
 | 2012 | George Dahl and colleagues [cut speech recognition errors by 16% and 23%](https://doi.org/10.1109/TASL.2011.2134090) relative to the previous systems |
 | 2012 | AlexNet wins the ImageNet challenge by a wide margin |
 
-By 2015, [ResNet](https://arxiv.org/abs/1512.03385) had 152 layers and an ImageNet error of 3.57% (chapter 12). Better optimisers such as AdaGrad, RMSProp and Adam (chapter 6), and better activation functions such as ReLU (chapter 10), made this kind of depth practical.
+By 2015, [ResNet](https://arxiv.org/abs/1512.03385) had 152 layers and an ImageNet error of 3.57% (chapter 12). Better optimisers (chapters 5 and 6) and better activation functions such as ReLU (chapter 10) made this kind of depth practical. The optimisers alone fill a timeline: Nesterov's method (1983), AdaGrad (2011), RMSProp (2012), Adam (2015), NAdam (2016), and later [AdamW](https://arxiv.org/abs/1711.05101), [RAdam](https://arxiv.org/abs/1908.03265), [AdaBelief](https://arxiv.org/abs/2010.07468) and [MADGRAD](https://arxiv.org/abs/2101.11075).
 
 ## From cats to convolutional networks
 
@@ -85,7 +85,9 @@ Speech, text and music are sequences, where each element depends on the others.
 
 Machine translation shows the whole arc. Hand-written rules came first (from 1954), and lost their funding after the critical ALPAC report of 1966. Statistical models took over in the 1990s, then neural ones from 2014, then transformers.
 
-[BERT](https://arxiv.org/abs/1810.04805) (2018) learns general language skills from unlabelled text and is then fine-tuned for a task. [GPT-3](https://arxiv.org/abs/2005.14165) (2020) has 175 billion parameters and can pick up a task from a few examples in its prompt. Models with over a trillion parameters followed. The same architecture then moved [from language to images](https://arxiv.org/abs/2010.11929).
+[BERT](https://arxiv.org/abs/1810.04805) (2018) learns general language skills from unlabelled text and is then fine-tuned for a task. [GPT-3](https://arxiv.org/abs/2005.14165) (2020) has 175 billion parameters and can pick up a task from a few examples in its prompt. Models with over a trillion parameters followed. The same architecture then moved [from language to images](https://arxiv.org/abs/2010.11929), in the vision transformer.
+
+But a model that has learnt to predict the next word doesn't automatically do what its user wants. It may write things that are false or offensive, and more parameters alone don't cure that. This is called the **alignment problem**. [InstructGPT](https://arxiv.org/abs/2203.02155) (2022) was trained further with human feedback. People preferred the answers of its version with only 1.3 billion parameters to those of GPT-3 with 175 billion. ChatGPT followed in the same year.
 
 ## Games
 
@@ -124,7 +126,21 @@ A **discriminative** model answers a question about data: is this a cat? A **gen
 
 **Fairness.** Models learn the biases in their data. In 2016 ProPublica reported racial bias in software that predicts reoffending. In 2018 a study at the MIT Media Lab found that commercial face analysis worked best on lighter-skinned men. In 2020 IBM, Amazon and Microsoft stopped or paused selling face recognition to the police. Regulators, including the EU, began to write rules.
 
-**Energy.** Large models use a lot of electricity, and the people who benefit are often not those who bear the cost. Responses include smaller models and new hardware, such as **analogue chips** that do the arithmetic inside the memory.
+**Energy.** Large models use a lot of electricity, and the people who benefit are often not those who bear the cost. Responses include smaller models and new hardware, such as **analogue chips** that do the arithmetic inside the memory. The authors of [Green AI](https://arxiv.org/abs/1907.10597) ask researchers to report the cost of a result along with its accuracy.
+
+## Helping other sciences
+
+- **Protein folding.** The shape of a protein largely decides what it does. [AlphaFold](https://doi.org/10.1038/s41586-021-03819-2) predicts the shape from the sequence of building blocks, often about as precisely as an experiment.
+- **Astronomy.** Generative models have been used to [test ideas about how galaxies evolve](https://arxiv.org/abs/1812.01114), as a third way next to fitting observations and running simulations.
+- **Physics.** One system watched videos of moving objects and worked out [how many variables are needed to describe them](https://doi.org/10.1038/s43588-022-00281-6), without knowing any physics.
+
+## Making networks smaller
+
+A phone or a drone has little memory and power, and it needs its answer at once. So a large network has to shrink. There are three common ways:
+
+- **Pruning:** remove weights that hardly matter. The idea goes back to 1989 (*optimal brain damage*). The [lottery ticket hypothesis](https://arxiv.org/abs/1803.03635) says that a large network contains a small one that could have been trained alone, from the same starting weights, and would do as well.
+- **Factorising:** replace a weight matrix by a product of smaller ones, for example with the SVD (chapter 7).
+- **Distillation:** train a small network to [imitate the outputs of a large one](https://arxiv.org/abs/1503.02531).
 
 ## A worked example: how big is big?
 

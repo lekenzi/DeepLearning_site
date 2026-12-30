@@ -10,7 +10,8 @@ const LEAF = ['he', 'sat', 'on', 'a', 'chair', 'dog', 'oxygen', 'magic'];
 const gl = memo((m: number, a: number) => { const r = glove(ROYAL.X, 3, 150, m, a), V = r.snaps.at(-1)!, X = centre(V), e = eigSym(cov(X)); return { r, V, xy: X.map((v) => [dot(v, e.vectors[0]), dot(v, e.vectors[1])]) }; }, 12);
 const PAIR: Record<string, [number, number, number]> = { a: [0, 4, 1], b: [0, 1, 6], c: [4, 6, 5], d: [2, 3, 0] };
 /** Labels moved apart vertically where they would overlap. */
-const tags = (p: [number, number, string, string][]) => { const y: [number, number][] = []; return p.map(([x, y0, t, c]) => { let v = y0; for (let i = 0; i < 12 && y.some(([a, b]) => Math.abs(a - x) < 44 && Math.abs(b - v) < 13); i++) v += 13; y.push([x, v]); return text(x + 7, v + 4, t, { sz: 12, an: 'start', c }); }).join(''); };
+// labels next to their dots: take the free place nearest to the dot, and stay inside the picture
+const tags = (p: [number, number, string, string][]) => { const y: [number, number][] = [], D = range(24).map((i) => (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 13); return p.map(([x, y0, t, c]) => { const v = y0 + (D.find((d) => y0 + d > 16 && y0 + d < 256 && !y.some(([a, b]) => Math.abs(a - x) < 44 && Math.abs(b - y0 - d) < 13)) ?? 0); y.push([x, v]); return text(x + 7, v + 4, t, { sz: 12, an: 'start', c }); }).join(''); };
 const cloud = (V: Mat, names: string[], col: (i: number) => string, yl = '') => { const m = Math.max(0.1, ...V.flat().map(Math.abs)) * 1.15, P = plot(20, 24, 230, 226, [-m, m], [-m, m], { yl }); return { P, s: line(P.X(-m), P.Y(0), P.X(m), P.Y(0), C.line) + line(P.X(0), P.Y(-m), P.X(0), P.Y(m), C.line) + V.map((v, i) => circle(P.X(v[0]), P.Y(v[1]), 4, col(i))).join('') + tags(V.map((v, i) => [P.X(v[0]), P.Y(v[1]), names[i], col(i)])) }; };
 export default {
   '11-counts': {

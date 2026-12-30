@@ -155,6 +155,8 @@ $$
 
 Where does that come from? The norm $L^p=(|x_1|^p+|x_2|^p+\dots)^{1/p}$ approaches $\max|x_i|$ as $p\to\infty$. Adam uses $p=2$, AdaMax $p=\infty$. A maximum isn't pulled towards 0 by its starting value, so $v_t$ needs no correction ($m_t$ still does).
 
+The same swap can be made in RMSProp. The slides call this version **MaxProp**: $v_t=\max(\beta v_{t-1},|\nabla w_t|)$, and then $w_{t+1}=w_t-\frac{\eta}{v_t+\epsilon}\nabla w_t$. AdaMax is MaxProp with momentum.
+
 It behaves more calmly when a sparse feature gives zero gradients for a while. After a gradient of 1 followed by a 0, Adam's rate rises from 1 to 1.41, but AdaMax's only to 1.001.
 
 **NAdam** adds Nesterov's look-ahead to Adam. ([Dozat, 2016](https://cs229.stanford.edu/proj2015/054_report.pdf)) Computing a gradient at a separate look-ahead point is awkward. The trick is to keep the parameters *at* the look-ahead point, by using the updated momentum straight away:
