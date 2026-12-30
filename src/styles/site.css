@@ -66,3 +66,4 @@ dialog{width:min(680px,94vw);max-height:80vh;border:1px solid var(--line);border
 @media(max-width:860px){.hero .viz{min-height:0}}
 @media(max-width:700px){.top{gap:4px 8px}.logo{font-size:15px}.tools button{padding:7px 9px;font-size:14px}.top nav{margin:0;justify-content:space-between;gap:0}.top nav a{padding:9px 5px;font-size:14.5px}}
 button:disabled{opacity:.45;cursor:default}
+.ev{display:grid;grid-template-columns:auto 1fr;gap:2px 16px;border-left:4px solid;padding:6px 0 6px 14px;margin:10px 0;min-height:92px}.ev>b{font-size:26px;line-height:1.1}.ev strong{font-size:17px}.ev small{color:var(--mut)}.ev p{margin:4px 0 0}

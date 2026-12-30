@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+registerHooks({ resolve: (s, c, n) => (/^\.{1,2}\//.test(s) && !s.endsWith('.ts') ? n(s + '.ts', c) : n(s, c)) });
+const N = await import('../src/lib/neuron.ts');
+const near = (a: number, b: number, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
+test('threshold gates', () => { const t = (i: boolean[], th: number) => N.bits(2).map((x) => N.mp(x, i, th)).join(''); assert.equal(t([false, false], 1), '0111'); assert.equal(t([false, false], 2), '0001'); assert.equal(t([true, true], 0), '1000'); assert.equal(t([false, true], 1), '0010'); });
+test('lecture 2 error counts for OR', () => { const e = (a: number, b: number) => N.errors([-1, a, b], N.bits(2), [0, 1, 1, 1]); assert.deepEqual([e(-1, -1), e(1.5, 0), e(0.45, 0.45), e(1.1, 1.1)], [3, 1, 3, 0]); });
+test('perceptron converges on separable data only', () => { for (const y of [[0, 1, 1, 1], [0, 0, 0, 1], [1, 1, 1, 0]]) { const r = N.perceptron(N.bits(2), y, [0.3, -0.7, 0.2]); assert.ok(r.done); assert.equal(N.errors(r.log.at(-1)!.after, N.bits(2), y), 0); } assert.ok(!N.perceptron(N.bits(2), [0, 1, 1, 0], [0, 0, 0], 5000).done); });
+test('the hidden-layer construction copies every truth table', () => { for (const n of [2, 3]) for (let t = 0; t < 2 ** 2 ** n; t++) { const T = [...Array(2 ** n)].map((_, i) => (t >> i) & 1); N.bits(n).forEach((b, i) => { const r = N.tableNet(T, b.map((v) => (v ? 1 : -1))); assert.equal(r.y, T[i]); assert.equal(r.h.reduce((a, c) => a + c), 1); }); } });
+test('14 of 16 and 104 of 256 functions are linearly separable', () => { assert.equal(N.countSeparable(2), 14); assert.equal(N.countSeparable(3), 104); });
+test('lecture 3 loss table', () => { for (const [w, b, L] of [[0.5, 0, 0.073], [-0.1, 0, 0.1481], [0.94, -0.94, 0.0214], [1.42, -1.73, 0.0028], [1.65, -2.08, 0.0003], [1.78, -2.27, 0]]) near(N.sse(w, b), L, 4e-4); });
+test('gradient of the sigmoid neuron', () => { for (const [w, b] of [[-2, -2], [0.5, 0], [3, -1]]) { const g = N.sseGrad(w, b), h = 1e-5; near(g[0], (N.sse(w + h, b) - N.sse(w - h, b)) / 2 / h, 1e-8); near(g[1], (N.sse(w, b + h) - N.sse(w, b - h)) / 2 / h, 1e-8); } const e = N.descend(-2, -2, 1, 5000).at(-1)!; near(e.w, 1.792, 0.02); near(e.b, -2.282, 0.03); });
+test('Taylor derivatives and convergence', () => { for (const k of ['sin', 'exp', 'poly']) for (const x of [-1, 0.4]) { for (let j = 0; j < 4; j++) near(N.FN[k].d(x, j + 1), (N.FN[k].d(x + 1e-5, j) - N.FN[k].d(x - 1e-5, j)) / 2e-5, 1e-6); near(N.taylor(k, x, 14, x + 0.7), N.FN[k].f(x + 0.7), 1e-8); } });
+test('more towers fit better', () => { const f = (x: number) => Math.sin(5 * x) / 2 + 0.5, gap = (n: number) => { const t = N.towers(f, n, 4000); return Math.max(...[...Array(300)].map((_, i) => 0.02 + i / 313).filter((x) => Math.abs(x * n - Math.round(x * n)) > 0.05).map((x) => Math.abs(t(x) - f(x)))); }; assert.ok(gap(40) < gap(10) && gap(40) < 0.04); });
