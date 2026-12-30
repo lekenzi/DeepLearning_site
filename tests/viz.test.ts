@@ -9,6 +9,8 @@ for (const file of readdirSync(dir).filter((x) => x.startsWith('ch'))) {
   const pack = (await import(new URL(file, dir).href)).default;
   for (const [name, z] of Object.entries<any>(pack)) {
     names.add(name);
+    // VIZ=5 (or VIZ=5,6) draws only those chapters, so the parts can run side by side; without it everything is drawn
+    if (process.env.VIZ && !process.env.VIZ.split(',').includes(name.split('-')[0])) continue;
     test(name, () => {
       const base = defaults(z), cases = [base];
       for (const c of z.controls ?? []) {
@@ -19,7 +21,7 @@ for (const file of readdirSync(dir).filter((x) => x.startsWith('ch'))) {
       cases.push(...cases.map((c) => ({ ...c, nw: true })));
       for (const s of cases) for (let i = 0; i < Math.max(1, z.steps?.(s) ?? 1); i++) for (const t of [0, 0.5, 1]) {
         const out = z.draw(structuredClone(s), i, t) + (z.say?.(s, i) ?? '');
-        assert.ok(!/NaN|undefined|Infinity|\[object/.test(out), `${name} step ${i} t ${t} ${JSON.stringify(s)}: ${out.match(/.{40}(NaN|undefined|Infinity|\[object).{20}/)?.[0]}`);
+        if (/NaN|undefined|Infinity|\[object/.test(out)) assert.fail(`${name} step ${i} t ${t} ${JSON.stringify(s)}: ${out.match(/.{40}(NaN|undefined|Infinity|\[object).{20}/)?.[0]}`);
       }
     });
   }

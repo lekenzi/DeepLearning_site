@@ -107,7 +107,7 @@ Switch the loss to squared error with the same scores. The network is confidentl
 We want $\partial\mathscr L/\partial W$ for every weight. Take one weight in the first layer of a thin network with one neuron per layer. The loss depends on it through a chain, so the chain rule gives
 
 $$
-\frac{\partial\mathscr L}{\partial W_1}=\underbrace{\frac{\partial\mathscr L}{\partial\hat y}\frac{\partial\hat y}{\partial a_3}}_{\text{output layer}}\;\underbrace{\frac{\partial a_3}{\partial h_2}\frac{\partial h_2}{\partial a_2}}_{\text{hidden layer 2}}\;\underbrace{\frac{\partial a_2}{\partial h_1}\frac{\partial h_1}{\partial a_1}}_{\text{hidden layer 1}}\;\underbrace{\frac{\partial a_1}{\partial W_1}}_{\text{the weight}}
+\begin{aligned}\frac{\partial\mathscr L}{\partial W_1}={}&\underbrace{\frac{\partial\mathscr L}{\partial\hat y}\frac{\partial\hat y}{\partial a_3}}_{\text{output layer}}\;\underbrace{\frac{\partial a_3}{\partial h_2}\frac{\partial h_2}{\partial a_2}}_{\text{hidden layer 2}}\\&\cdot\underbrace{\frac{\partial a_2}{\partial h_1}\frac{\partial h_1}{\partial a_1}}_{\text{hidden layer 1}}\;\underbrace{\frac{\partial a_1}{\partial W_1}}_{\text{the weight}}\end{aligned}
 $$
 
 The weights in layer 2 share the first part of this product, and so do those in layer 3. Working from the output backwards means computing each shared piece **once**. That is the whole trick.
@@ -143,7 +143,7 @@ The notes reach the same result with the quotient rule, and write it as $-(e_\el
 A hidden neuron feeds *every* neuron in the next layer, so the loss depends on it along several paths. The chain rule adds up the paths:
 
 $$
-\frac{\partial\mathscr L}{\partial h_{i,j}}=\sum_m\frac{\partial\mathscr L}{\partial a_{i+1,m}}\frac{\partial a_{i+1,m}}{\partial h_{i,j}}=\sum_m\delta_{i+1,m}\,W_{i+1,m,j}
+\begin{aligned}\frac{\partial\mathscr L}{\partial h_{i,j}}&=\sum_m\frac{\partial\mathscr L}{\partial a_{i+1,m}}\frac{\partial a_{i+1,m}}{\partial h_{i,j}}\\&=\sum_m\delta_{i+1,m}\,W_{i+1,m,j}\end{aligned}
 $$
 
 The last step uses $a_{i+1,m}=\sum_jW_{i+1,m,j}h_{i,j}+b_{i+1,m}$, whose derivative with respect to $h_{i,j}$ is the weight $W_{i+1,m,j}$. The sum runs down **column** $j$ of $W_{i+1}$. Doing that for every $j$ at once is multiplication by the transpose:

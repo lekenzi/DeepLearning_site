@@ -34,7 +34,7 @@ Each input is a committee member with a vote. The neuron counts votes and approv
 All inputs and the output are 0 or 1. Inputs are **excitatory** (they add to the sum) or **inhibitory** (if one is on, the output is 0, whatever the rest say). If no inhibitory input is on:
 
 $$
-g(x)=\sum_{i=1}^nx_i\qquad y=f(g(x))=\begin{cases}1&\text{if }g(x)\ge\theta\\0&\text{if }g(x)<\theta\end{cases}
+\begin{aligned}g(x)&=\sum_{i=1}^nx_i\\y=f(g(x))&=\begin{cases}1&\text{if }g(x)\ge\theta\\0&\text{if }g(x)<\theta\end{cases}\end{aligned}
 $$
 
 | Symbol | Meaning |
@@ -63,14 +63,14 @@ A single threshold unit can represent a Boolean function only if one line (or pl
 Rosenblatt's perceptron makes three changes. Inputs may be any real numbers. Each input has a **weight**. And the weights are **learned**.
 
 $$
-y=1\ \text{ if }\ \sum_{i=1}^nw_ix_i\ge\theta,\qquad y=0\ \text{ otherwise}
+y=\begin{cases}1&\text{if }\sum_{i=1}^nw_ix_i\ge\theta\\0&\text{otherwise}\end{cases}
 $$
 
 Move $\theta$ to the left and treat it as one more weight. Set $x_0=1$ and $w_0=-\theta$:
 
 :::formula[Perceptron]
 $$
-y=\begin{cases}1&\text{if }w^\top x\ge0\\0&\text{if }w^\top x<0\end{cases}\qquad w=[w_0,\dots,w_n],\ x=[1,x_1,\dots,x_n]
+\begin{aligned}y&=\begin{cases}1&\text{if }w^\top x\ge0\\0&\text{if }w^\top x<0\end{cases}\\w&=[w_0,\dots,w_n],\quad x=[1,x_1,\dots,x_n]\end{aligned}
 $$
 :::
 
@@ -153,7 +153,7 @@ so after $k$ corrections $w^{*\top}w\ge w^{*\top}w_0+k\delta$.
 **The length grows at most like $\sqrt k$.**
 
 $$
-\lVert w_{t+1}\rVert^2=\lVert w_t\rVert^2+\underbrace{2w_t^\top p}_{\le0}+\underbrace{\lVert p\rVert^2}_{=1}\ \le\ \lVert w_t\rVert^2+1
+\begin{aligned}\lVert w_{t+1}\rVert^2&=\lVert w_t\rVert^2+\underbrace{2w_t^\top p}_{\le0}+\underbrace{\lVert p\rVert^2}_{=1}\\&\le\lVert w_t\rVert^2+1\end{aligned}
 $$
 
 so $\lVert w\rVert^2\le\lVert w_0\rVert^2+k$.
@@ -182,7 +182,7 @@ A wide margin means few corrections. If the points are not scaled and the longes
 **XOR** is 1 when exactly one input is 1. The four conditions are
 
 $$
-w_0<0\qquad w_2\ge-w_0\qquad w_1\ge-w_0\qquad w_1+w_2<-w_0
+\begin{aligned}w_0&<0&w_2&\ge-w_0\\w_1&\ge-w_0&\quad w_1+w_2&<-w_0\end{aligned}
 $$
 
 Add the second and third: $w_1+w_2\ge-2w_0$. Since $w_0<0$, $-2w_0>-w_0$, so $w_1+w_2>-w_0$. That contradicts the fourth. **No weights work.**

@@ -87,7 +87,7 @@ Put the parameters together as $\theta=[w,b]$. We'll move by a small amount $\et
 The **Taylor series** predicts the loss near the current point:
 
 $$
-\mathscr L(\theta+\eta u)=\mathscr L(\theta)+\eta\,u^\top\nabla\mathscr L(\theta)+\frac{\eta^2}{2!}u^\top\nabla^2\mathscr L(\theta)u+\dots
+\begin{aligned}\mathscr L(\theta+\eta u)={}&\mathscr L(\theta)+\eta\,u^\top\nabla\mathscr L(\theta)\\&+\frac{\eta^2}{2!}u^\top\nabla^2\mathscr L(\theta)u+\dots\end{aligned}
 $$
 
 If $\eta$ is small, the terms with $\eta^2$ and beyond are tiny. What is left is

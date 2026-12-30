@@ -24,3 +24,39 @@
 - **Lecture 4, backpropagation pseudocode.** The loop asks for the slope g′(a₀) at its last turn, but the input layer has no pre-activation. The weight gradients are not affected.
 - **Week 3 notes, softmax.** A stray "l" appears in the denominator, which should be the sum of e^a over all the classes. The left side is also labelled i where the right side uses j.
 - **Week 3 notes, true class.** The label is written as L, which already means the number of layers. This site uses ℓ for the true class.
+
+### Chapter 5
+- **Week 4 notes, momentum code.** It computes `uw, ub` but subtracts `vw, vb`. The same slip is in the slides.
+- **Week 4 notes, momentum formula.** The formula and the code put η in different places. They agree only if η is constant.
+- **Week 4 notes, Nesterov.** The look-ahead point is missing a factor η: it should be w − ηβu. Both formulas also write Δ where the gradient ∇ is meant.
+- **Week 4 notes, stochastic code.** The gradients are not reset for each point, so they pile up within an epoch.
+- **Week 4 notes, mini-batch code.** `dw,db,num_points_seen = 0` is an error in Python, the batch-size variable has two spellings, and a batch of 25 with two points never updates. "Minimatch" should be "mini-batch".
+- **Notes and Lecture 5, exponential decay.** η₀^(−kt) should be η₀e^(−kt).
+- **Lecture 5, slide 45.** The second term of the general sum should contain the second gradient, not the first again.
+- **Lecture 5, slide 59.** Batch gradient descent only guarantees a lower loss if the learning rate is small enough.
+
+### Chapter 6
+- **Lecture 5 slides, bias correction.** For the second step, 0.0052 and 13.8 should be 0.0050 and 14.1.
+- **Lecture 5 slides, NAdam code.** The function is called `do_adamax_sgd`, but it computes NAdam.
+- **Lecture 5 slides, "warm-start".** The schedule that raises the learning rate at the beginning is usually called warm-up.
+
+### Chapter 7
+- **Lecture 6, page 8.** "Let $\lambda_1,\dots$ be the eigenvectors" should say *eigenvalues*.
+- **Lecture 6, page 9.** The sequence gets as close to the dominant eigenvector as we like. In general it doesn't become exactly equal to it after finitely many steps.
+- **Lecture 6, page 10.** The steady state needs $\lambda=1$, not only $|\lambda|=1$. With $\lambda=-1$ the vector flips its sign every time.
+- **Lecture 6, page 27.** The critical points of $x^\top Ax$ are the eigen*vectors*. The eigenvalues are the values there.
+- **Lecture 6, page 42.** The covariance matrix is $\frac1mX^\top X$. The factor $\frac1m$ is missing.
+- **Lecture 6, pages 45–46.** In the sums over $j$, the terms should be $\alpha_{ij}p_j$, and the excluded index is $L\ne j$, not $L\ne k$.
+
+### Chapter 8
+- **Lecture 7, page 20.** The proof uses $(XX^\top)^{-1}$, which doesn't exist when there are more examples than features. The result is right: $H=XV_k$ follows directly from the SVD.
+- **Lecture 7, page 21.** A linear autoencoder finds the same subspace as PCA. Its weights equal the principal components only for one of many equally good solutions.
+- **Lecture 7, page 25.** The gradient of $\lambda\lVert\theta\rVert^2$ is $2\lambda W$, not $\lambda W$. The factor can be absorbed into $\lambda$.
+- **Lecture 7, pages 44–45.** The gradient of the average activity is an average over all examples. The final matrix formula shows only one of them.
+
+### Chapter 9
+- **Lecture 8, page 16.** The prediction is $\hat y_i=\hat f(x_i)$. The hat on $y_i$ is missing.
+- **Lecture 8, page 40.** "All of its elements are shrinking" holds for the coordinates along the eigenvectors of the Hessian. A single weight can grow. The chapter gives an example.
+- **Lecture 8, pages 54–55.** The cross-entropy to be minimised is $-\sum_ip_i\log q_i$. The minus sign is missing.
+- **Lecture 8, page 63 and the appendix.** The learning rate is called $\eta$ in some places and $\varepsilon$ in others. They are the same.
+- **Lecture 8, page 63.** No single $\alpha$ makes early stopping and L2 exactly equal, unless all eigenvalues are the same.
