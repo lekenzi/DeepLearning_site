@@ -225,7 +225,7 @@ The weight $f$ has two jobs. Rare pairs are unreliable, so they count less. And 
 
 **Which method wins?** [Baroni and colleagues (2014)](https://aclanthology.org/P14-1023/) found that predicting beats counting nearly everywhere. [Levy and colleagues (2015)](https://aclanthology.org/Q15-1016/) looked more closely. Much of the difference came from the settings, not from the method. With good settings, the plain SVD does well on similarity, though not on analogies.
 
-**They are closer than they look.** [Levy and Goldberg (2014)](https://papers.nips.cc/paper/2014/hash/feab05aa91085b7a8012516bc3533958-Abstract.html) showed that skip-gram with negative sampling also factorises a matrix, without ever building it:
+**They are closer than they look.** [Levy and Goldberg (2014)](https://proceedings.neurips.cc/paper_files/paper/2014/hash/b78666971ceae55a8e87efb7cbfd9ad4-Abstract.html) showed that skip-gram with negative sampling also factorises a matrix, without ever building it:
 
 $$
 u_c^\top v_w\approx\text{PMI}(w,c)-\log k
