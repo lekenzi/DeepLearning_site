@@ -79,3 +79,25 @@
 - **Lecture 10, page 52.** The margin loss should be *minimised*, and is $\max(0,m-s+s_c)$.
 - **Lecture 10, page 56.** A binary tree with $|V|$ leaves has $|V|-1$ inner nodes.
 - **Lecture 10, page 70.** "Boroni" should be Baroni.
+
+### Chapter 12
+- **Lecture 11, pages 7–8.** The last three values of the running average should be 2.27, 2.41 and 2.57, not 2.16, 2.28 and 2.42.
+- **Lecture 11, page 11.** For a centred $3\times3$ kernel, the sum starts at $-\lfloor m/2\rfloor=-1$. The slide's $\lfloor-m/2\rfloor$ is $-2$.
+- **Lecture 11, pages 43 and 46.** The pooling layers of LeNet-5 have stride 2, not 1. The parameter counts leave out the biases of the convolutions (156 and 2,416 with them), but include those of the dense layers.
+- **Lecture 11, page 53.** The sizes shown give 28.8 million weights, not 27.55 million. The real AlexNet uses padding and has about 60 million.
+- **Lecture 11, page 56.** ZFNet's first layer has stride 2, on a $224\times224$ picture. The difference of 1.45 million parameters doesn't follow from the sizes shown.
+- **Lecture 11, page 58.** VGG's last dense layer has $4096\times1000$ weights, not $4096\times1024$. The dense layers have 123.6 million weights together (not 122), the others 14.7 million (not 16).
+- **Lecture 11, page 64.** GoogLeNet's input is $224\times224$, not $229\times229$.
+- **Lecture 11, page 68.** The deeper plain network has a higher error on the *training* set too. This is the important point.
+- **Lecture 11, page 72.** ResNet used a weight decay of $10^{-4}$, not $10^{-5}$.
+
+### Chapter 13
+- **Lecture 12, page 21.** After one $3\times3$ layer, a pixel influences $3\times3$ outputs, not $5\times5$. After two layers it is $5\times5$, after three $7\times7$.
+- **Lecture 12, page 23.** RoI pooling divides a region into $k=H\times W$ parts. The parts don't have the "dimension $H\times W$".
+- **Lecture 12, page 47.** The YOLO paper reports an mAP of 63.4 at 45 pictures per second, not 69.0.
+
+### Chapter 14
+- **Lecture 13, pages 24 and 26.** To *maximise* a score or an activation, the pixels move with the gradient: $i_k+\eta\,\partial S_c/\partial i_k$. The slides have a minus sign.
+- **Lecture 13, page 31.** The penalty for unnatural pictures belongs to the picture $x$, so it is $\lambda\lVert x\rVert_6^6$, not $\lambda\lVert\phi(x)\rVert_6^6$. The update needs the derivative $\partial\mathscr L/\partial i_k$, and its last line has it in the wrong place.
+- **Lecture 13, page 64.** For $V^\top V$ to have the size $64\times64$, $V$ needs one column per feature map: $V\in\mathbb R^{(256\cdot256)\times64}$.
+- **Lecture 13, page 65.** $G$ belongs to the new picture and $A$ to the style picture. The slide swaps the two in one place.
