@@ -20,7 +20,7 @@ A model that is too simple is always wrong in the same way. A model that is too 
 :::
 
 :::intuition[Archers]
-Four archers shoot at a target.
+Two archers shoot at a target.
 - **High bias:** all arrows land close together, but far to the left of the centre. The sight is bent.
 - **High variance:** the arrows land all around the centre, widely scattered. On average they are right, but no single shot is good.
 
@@ -55,7 +55,7 @@ $$
 Square this and take the expectation. All three mixed terms vanish: $\varepsilon$ has mean 0 and is independent of the rest, $f-\bar f$ is a constant, and $\bar f-\hat f$ has mean 0. What remains is
 
 $$
-\mathbb E[(y-\hat f)^2]=\underbrace{\sigma^2}_{\text{noise}}+\underbrace{(f-\bar f)^2}_{\text{bias}^2}+\underbrace{\mathbb E[(\hat f-\bar f)^2]}_{\text{variance}}
+\begin{aligned}\mathbb E[(y-\hat f)^2]={}&\underbrace{\sigma^2}_{\text{noise}}+\underbrace{(f-\bar f)^2}_{\text{bias}^2}\\&+\underbrace{\mathbb E[(\hat f-\bar f)^2]}_{\text{variance}}\end{aligned}
 $$
 :::
 
@@ -75,7 +75,7 @@ $$
 How much too low? For Gaussian noise, Stein's lemma gives
 
 $$
-\frac1n\sum_{i=1}^n\mathbb E[\varepsilon_i(\hat f(x_i)-f(x_i))]=\frac{\sigma^2}n\sum_{i=1}^n\mathbb E\Big[\frac{\partial\hat f(x_i)}{\partial y_i}\Big]
+\begin{aligned}\frac1n\sum_{i=1}^n&\,\mathbb E[\varepsilon_i(\hat f(x_i)-f(x_i))]\\&=\frac{\sigma^2}n\sum_{i=1}^n\mathbb E\Big[\frac{\partial\hat f(x_i)}{\partial y_i}\Big]\end{aligned}
 $$
 
 The derivative asks: if I move one training point, how much does the prediction there move? A flexible model follows every point, so its value is large. A simple model hardly reacts. For least squares with $d$ parameters, the sum is exactly $d$.

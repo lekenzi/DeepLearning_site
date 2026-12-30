@@ -117,11 +117,11 @@ $$
 
 :::formula[Eigenvalue decomposition (EVD)]
 $$
-\begin{aligned}A&=U\Lambda U^{-1}&&\text{if the eigenvectors are independent}\\A&=U\Lambda U^\top&&\text{if }A\text{ is symmetric}\end{aligned}
+\begin{aligned}A&=U\Lambda U^{-1}\\A&=U\Lambda U^\top&&\text{if }A\text{ is symmetric}\end{aligned}
 $$
 :::
 
-In the symmetric case $U^\top U=I$, because the entry in row $i$ and column $j$ is $u_i^\top u_j$. So the inverse costs nothing.
+The first line needs $n$ independent eigenvectors, so that $U$ can be inverted. In the symmetric case $U^\top U=I$, because the entry in row $i$ and column $j$ is $u_i^\top u_j$. So the inverse costs nothing.
 
 :::derive[Which unit vector makes $x^\top Ax$ largest?]
 Take a symmetric $A$, and maximise $x^\top Ax$ under the condition $x^\top x=1$. Without the condition we could make it as large as we like by stretching $x$. Use a Lagrange multiplier $\lambda$:

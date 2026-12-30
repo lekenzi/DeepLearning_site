@@ -60,3 +60,22 @@
 - **Lecture 8, pages 54–55.** The cross-entropy to be minimised is $-\sum_ip_i\log q_i$. The minus sign is missing.
 - **Lecture 8, page 63 and the appendix.** The learning rate is called $\eta$ in some places and $\varepsilon$ in others. They are the same.
 - **Lecture 8, page 63.** No single $\alpha$ makes early stopping and L2 exactly equal, unless all eigenvalues are the same.
+
+### Chapter 10
+- **Lecture 9, page 44, and Week 7 slides, page 56.** ELU is $a(e^x-1)$ for $x\le0$. The notes write $ae^x-1$, which jumps at 0 unless $a=1$.
+- **Week 7 slides, page 68.** SELU has two constants. The second one, 1.6733, is $\alpha$, not $\lambda$.
+- **Lecture 9, page 49.** "$a_{12}=a_{12}$" should be $a_{11}=a_{12}$.
+- **Lecture 9, page 53.** With large starting weights, the slopes of saturated units are close to 0, but the gradients that reach the early layers needn't be. With tanh they can grow, because the large weights multiply them. The chapter shows this.
+- **Lecture 9, page 66.** To recover the input of batch norm, use the mean and standard deviation of $s_{ik}$, not of $x_k$.
+- **Lecture 9, page 63.** Reducing the shift of the layer inputs is the original explanation for batch norm. Later work disputes it.
+
+### Chapter 11
+- **Lecture 10, page 9.** The co-occurrence table fits a window of 4 words on each side, not 2.
+- **Lecture 10, page 13.** The PMI values use $N=19$, but the text has 23 words. PMI(*human*, *machine*) is $\ln23=3.135$, not 2.944.
+- **Lecture 10, page 21.** The diagonal entry of $XX^\top$ for *system* can't be 0. It is the squared length of that row. And from the table's own numbers, the cosine of *human* and *user* is 0.23, not 0.21.
+- **Lecture 10, page 22.** $\hat X\hat X^\top$ must be symmetric. The entry (*for*, *system*) should be 18.03, not 0.96.
+- **Lecture 10, pages 29–31.** With $W_{\text{word}}$ of size $k\times|V|$, the scores are $W_{\text{word}}^\top h$.
+- **Lecture 10, page 49.** The sampling probability has to be divided by $\sum_r\text{count}(r)^{3/4}$, not by $N$. Otherwise it doesn't add up to 1.
+- **Lecture 10, page 52.** The margin loss should be *minimised*, and is $\max(0,m-s+s_c)$.
+- **Lecture 10, page 56.** A binary tree with $|V|$ leaves has $|V|-1$ inner nodes.
+- **Lecture 10, page 70.** "Boroni" should be Baroni.
