@@ -101,3 +101,30 @@
 - **Lecture 13, page 31.** The penalty for unnatural pictures belongs to the picture $x$, so it is $\lambda\lVert x\rVert_6^6$, not $\lambda\lVert\phi(x)\rVert_6^6$. The update needs the derivative $\partial\mathscr L/\partial i_k$, and its last line has it in the wrong place.
 - **Lecture 13, page 64.** For $V^\top V$ to have the size $64\times64$, $V$ needs one column per feature map: $V\in\mathbb R^{(256\cdot256)\times64}$.
 - **Lecture 13, page 65.** $G$ belongs to the new picture and $A$ to the style picture. The slide swaps the two in one place.
+
+### Chapter 15
+- **Lecture 14, page 24.** For $s=\sigma(Ux+\dots)$ with $x\in\mathbb R^n$, $U$ must be $d\times n$ (not $n\times d$), and $V$ must be $k\times d$ (not $d\times k$).
+- **Lecture 14, pages 27–30.** The predicted probabilities 0.2, 0.7, 0.1, 0.1 add up to 1.1.
+- **Lecture 14, pages 28–30.** For the word "deep", the fourth input is *p* and the fourth target is *stop*, as on page 27. These pages show *e* and *p*.
+- **Lecture 14, page 33.** $s_4=\sigma(Ws_3+b)$ leaves out the input $Ux_4$.
+- **Lecture 14, page 38.** With the numbering used before, $a_j=Ws_{j-1}+b$, not $Ws_j+b$.
+- **Lecture 14, page 44.** The condition for a non-zero derivative is just $p=q$. The index $i$ is only the summation index.
+
+### Chapter 16
+- **Lecture 15, pages 19–26.** $\sigma$ is used for the gates, for the candidate and for the output. For the gates it must be the logistic function. The other two are normally tanh, which also fits the negative numbers in the figures.
+- **Lecture 15, pages 24, 26 and 28.** With the values shown, the first entry of the new state is $0.9\cdot(-1.4)+0.8\cdot0.4=-0.94$. Page 23 has $-0.9$, these pages $-1.5$.
+- **Lecture 16, page 8.** The GRU is written with $i_t$ and $1-i_t$ swapped, compared with Lecture 15. Both conventions exist.
+
+### Chapter 17
+- **Lecture 16, page 43.** The scores must use $s_{t-1}$, as on page 38. $s_t$ is only known after the context vector. The list of parameters leaves out $W_{\text{attn}}$.
+- **Lecture 16, pages 18–29.** The loss is a sum over the time steps $t$, not over $i$.
+- **Lecture 16, page 25.** The bias $b$ appears twice in the list of parameters.
+- **Lecture 16, pages 46 and 55.** The first authors of the two papers are Bahdanau (translation) and Xu (captions). Cho is a co-author of both.
+
+### Chapter 18
+- **Week 11 slides, part 2, page 58.** $3\times512\times64$ is 98,304, not 32,768. "20148" should be 2048.
+- **Pages 49 and 58.** With the sizes of the original paper, an encoder layer has about 3.15 million parameters (not 2.5) and a decoder layer about 4.20 million (not 2.65).
+- **Page 49.** The output of the encoder stack is said to come from the "decoder".
+- **Page 56.** The formula for cross-attention leaves out $\sqrt{d_k}$.
+- **Page 61.** Self-attention is permutation-*equivariant*, not permutation-invariant: if the words are swapped, the outputs are swapped too.
+- **Page 63.** Sine and cosine of a pair share the frequency $10000^{-2i/d}$. The slide has $2i+1$ in the cosine. The index $i$ runs from 0 to 255.
