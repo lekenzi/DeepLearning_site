@@ -1,0 +1,23 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Sources and corrections">
+  <main id="main" class="page prose">
+    <header class="chead"><h1>Sources and corrections</h1><p class="lede">What this site is built from, what was added, and what was fixed on the way.</p></header>
+    <h2>Sources</h2>
+    <p>The chapters follow personal study notes and the lectures of the Deep Learning course (CS7015 / CS6910) by <a href="https://www.cse.iitm.ac.in/~miteshk/">Prof. Mitesh M. Khapra</a>, IIT Madras. The course is also taught in the <a href="https://study.iitm.ac.in/ds/course_pages/BSCS3004.html">IIT Madras BS degree</a>. This site is unofficial. The explanations and figures are original, and no slides are reproduced here.</p>
+    <h2>What was added</h2>
+    <p>Boxes marked “Not from the notes” link to their original source. The interview questions, flashcards and quiz questions were written for this site. None of them come from an exam.</p>
+    <h2>Corrections</h2>
+    <p>Where the notes or slides looked wrong, the maths was worked through again. The site uses the corrected version. This list grows as chapters are added.</p>
+    <h3>Chapter 4</h3>
+    <ul>
+      <li><strong>Lecture 4, output weights.</strong> The slides give W<sub>L</sub> as n × k. For a<sub>L</sub> = W<sub>L</sub>h<sub>L−1</sub> + b<sub>L</sub> it has to be k × n. The week 3 notes have it right.</li>
+      <li><strong>Lecture 4, backpropagation pseudocode.</strong> The loop asks for the slope g′(a<sub>0</sub>) at its last turn, but the input layer has no pre-activation. The weight gradients are not affected.</li>
+      <li><strong>Week 3 notes, softmax.</strong> A stray “l” appears in the denominator. It should be the sum of e<sup>a</sup> over all the classes. The left side is also labelled i where the right side uses j.</li>
+      <li><strong>Week 3 notes, true class.</strong> The label is written as L, which already means the number of layers. This site uses ℓ for the true class.</li>
+    </ul>
+    <h2>How the numbers are checked</h2>
+    <p>The animations call one maths library that contains no drawing code. Its tests compare every backpropagation gradient with a numerical one, for several activations and both losses. Another test draws every animation at every step, with every control at both ends of its range.</p>
+  </main>
+</Base>

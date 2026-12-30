@@ -1,0 +1,24 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { questions } from '../lib/interview';
+import { outline } from '../lib/outline';
+const all = (await getCollection('chapters')).sort((a, b) => a.data.n - b.data.n);
+const b = import.meta.env.BASE_URL.replace(/\/$/, '');
+const n = (await questions()).length;
+const viz = all.reduce((k, c) => k + (c.body?.match(/^::viz/gm)?.length ?? 0), 0);
+const s = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
+---
+<Base title="Deep learning, animated" wide>
+  <main id="main">
+    <section class="hero">
+      <div><h1>See how neural networks learn</h1><p class="lede">{s(all.length, 'chapter')}, {s(viz, 'animation')} you can play, step through and edit, and {s(n, 'interview question')}. The animations compute every number live.</p><p class="cta"><a class="btn" href={`${b}/ch/${all[0].id}/`}>Start reading</a><a class="btn ghost" href={`${b}/interview/`}>Practise for interviews</a></p></div>
+      <div class="viz" data-viz="home-learn"><p class="viz-wait">Loading the animation. It needs JavaScript.</p></div>
+    </section>
+    {outline.map(([p, cs]) => <section class="part"><h2>{p}</h2><ol>{cs.map(([k, t, d]) => { const c = all.find((x) => x.data.n === k); return c ? <li><a href={`${b}/ch/${c.id}/`} data-ch={k}><b>{k}</b><span><strong>{c.data.title}</strong>{c.data.blurb}</span></a></li> : <li class="soon"><b>{k}</b><span><strong>{t}</strong>{d} Not written yet.</span></li>; })}</ol></section>)}
+  </main>
+</Base>
+<script>
+  import '../viz/mount';
+  import '../lib/progress';
+</script>

@@ -1,0 +1,17 @@
+# Deep learning, animated
+
+Deep learning explained with interactive animations, full derivations, worked examples and interview questions.
+
+Unofficial study material based on the Deep Learning course by Prof. Mitesh M. Khapra (IIT Madras).
+
+```bash
+npm install
+npm run dev      # http://localhost:4321/DeepLearning_site/
+npm test         # the maths, and every animation at every step
+npm run build
+```
+
+- `src/content/chapters`, `interview`, `cards`, `quiz`: the text, one file per chapter
+- `src/viz`: animations, each a function of its inputs and the current step
+- `src/lib/math.ts`: the maths every animation uses, with no drawing code
+- `scripts/check_links.py`, `scripts/check_code.py`: internal links and Python snippets
