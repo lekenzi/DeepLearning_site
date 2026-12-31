@@ -96,6 +96,17 @@ $$
 Yes. The encoder weights are $V_k$, the first $k$ eigenvectors of $X^\top X$. That is the PCA projection.
 :::
 
+:::slow[a linear autoencoder on four points]
+Take the points $(2,1)$, $(1,2)$, $(-2,-1)$ and $(-1,-2)$, and a single hidden unit.
+
+1. $X^\top X=\begin{bmatrix}10&8\\8&10\end{bmatrix}$. Its eigenvalues are 18 and 2. The first eigenvector is $v=\frac1{\sqrt2}(1,1)$.
+2. **Encode** $(2,1)$: $h=\frac{2+1}{\sqrt2}=2.12$. One number instead of two.
+3. **Decode:** $h\,v=(1.5,\,1.5)$. The error is $(0.5,-0.5)$, with the square $0.5$.
+4. **All four points** lose $0.5$ each, together 2. That is exactly the eigenvalue we left out.
+
+The point $(1,2)$ gets the same code $2.12$ and the same reconstruction. What separates the two points lies in the direction that was thrown away. That is what "undercomplete" costs.
+:::
+
 :::wrong[a step in the lecture's proof]
 The lecture reaches the same result through $(XX^\top)^{-1}$. That matrix is $m\times m$ with rank at most $n$. With more examples than features, which is the usual case, it has no inverse. The shorter proof above doesn't need it.
 :::
@@ -245,6 +256,136 @@ assert np.isclose(ae, lam[0], rtol=1e-3)
 direction = D[0] / np.linalg.norm(D)
 assert np.isclose(abs(direction @ P[:, 1]), 1, atol=1e-3)
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+What does an autoencoder really learn? For three kinds there is an exact answer: the denoising one learns which way the data lies, the linear one learns principal components in order of size, and the sparse one packs many features into few dimensions.
+
+### A denoising autoencoder learns the shape of the data
+
+**The idea.** Move a data point off its curve by a little noise, and ask for the original back. The best answer points back towards the curve. So the arrow from input to output says: *this way lies more data*. That arrow is a famous quantity, the **score** $\nabla\log p$.
+
+Add Gaussian noise, $\tilde x=x+\sigma\varepsilon$. Let $p_\sigma$ be the distribution of the noisy points. With squared error, the best possible reconstruction is the mean of all originals that could have led to $\tilde x$: $r^*(\tilde x)=\mathbb E[x\mid\tilde x]$.
+
+:::formula[Tweedie's formula]
+$$
+r^*(\tilde x)=\tilde x+\sigma^2\,\nabla\log p_\sigma(\tilde x)
+$$
+:::
+
+:::derive[Three lines]
+The noisy density is a blurred version of $p$:
+
+$$
+p_\sigma(\tilde x)=\int p(x)\,\mathcal N(\tilde x;x,\sigma^2I)\,dx
+$$
+
+Differentiate under the integral. Since $\nabla_{\tilde x}\mathcal N(\tilde x;x,\sigma^2I)=\frac{x-\tilde x}{\sigma^2}\,\mathcal N(\tilde x;x,\sigma^2I)$,
+
+$$
+\nabla p_\sigma(\tilde x)=\frac1{\sigma^2}\int(x-\tilde x)\,p(x)\,\mathcal N(\tilde x;x,\sigma^2I)\,dx
+$$
+
+Divide by $p_\sigma(\tilde x)$. By Bayes' rule the integral becomes an average over $p(x\mid\tilde x)$, namely $\mathbb E[x\mid\tilde x]-\tilde x$. $\blacksquare$
+:::
+
+So a network that was only trained to remove noise knows the gradient of the log-density, without ever computing a density. ([Vincent, 2011](https://doi.org/10.1162/NECO_a_00142); [Alain and Bengio, 2012](https://arxiv.org/abs/1211.4246).) Follow the arrows, add a little fresh noise, repeat, and you *generate* data. That is the principle of the diffusion models in chapter 25.
+
+::viz{name=d8-score}
+
+**And the contractive autoencoder?** For small $\sigma$, expand the denoising loss: $r(x+\sigma\varepsilon)\approx r(x)+\sigma J\varepsilon$. When the reconstruction is already good,
+
+$$
+\mathbb E\lVert r(\tilde x)-x\rVert^2\approx\lVert r(x)-x\rVert^2+\sigma^2\lVert J\rVert_F^2
+$$
+
+That is a contractive penalty, on the Jacobian of the whole reconstruction. The two methods are close relatives.
+
+### In which order are the components learnt?
+
+**The idea.** A linear autoencoder ends at PCA. On the way, it discovers one component after the other, the largest first. So stopping early acts like keeping fewer components.
+
+:::derive[Learning curves without a computer]
+Take one principal axis with variance $\lambda$, an encoder weight $a$ and a decoder weight $b$. The loss is $\frac\lambda2(1-ab)^2$. Follow the gradient with tiny steps, starting from $a=b$:
+
+$$
+\dot a=\lambda(1-ab)\,b
+$$
+
+Then $s=ab=a^2$ obeys
+
+$$
+\dot s=2a\dot a=2\lambda\,s\,(1-s)
+$$
+
+This is the equation of logistic growth, with the solution
+
+$$
+s(t)=\frac1{1+\big(\frac1{s_0}-1\big)e^{-2\lambda t}}
+$$
+
+An S-curve. Nothing seems to happen for a time of about $\frac1{2\lambda}\ln\frac1{s_0}$, then the component is learnt quickly.
+:::
+
+A component with four times the variance is learnt four times sooner. The plateaus in the loss are waiting times between two such events. The plateau is a **saddle point**: some components are already perfect, the next one is still at 0. [Saxe and colleagues (2013)](https://arxiv.org/abs/1312.6120) worked this out for deep linear networks.
+
+**How many saddles are there?** Any choice of $k$ of the $n$ eigenvectors is a point where the gradient vanishes. That makes $\binom nk$ choices, with the loss $\sum_{\text{not chosen}}\lambda_j$. Only the choice with the largest $\lambda$'s is a minimum. From every other one there is a way down: turn a chosen direction slowly towards an unchosen one with a larger variance.
+
+### Sparse codes and the room in high dimensions
+
+**The idea.** In 3 dimensions, only 3 directions can be at right angles to each other. But if you accept *nearly* right angles, high dimensions offer an absurd amount of room. A layer with 1,000 units can hold far more than 1,000 features, as long as only a few are active at once.
+
+:::derive[How many nearly perpendicular directions exist?]
+Choose random directions in $\mathbb R^d$. For two of them, the cosine is about normal with variance $\frac1d$, and one can show
+
+$$
+P(\lvert\cos\rvert>\epsilon)\le2e^{-d\epsilon^2/2}
+$$
+
+With $N$ directions there are fewer than $N^2/2$ pairs. The probability that *some* pair is bad is at most $N^2e^{-d\epsilon^2/2}$. This is below 1 as long as
+
+$$
+N<e^{d\epsilon^2/4}
+$$
+
+Then at least one choice without a bad pair must exist.
+:::
+
+For $d=1000$ and $\epsilon=0.2$ that already guarantees $e^{10}\approx22{,}000$ directions. The number grows **exponentially** with $d$.
+
+[Elhage and colleagues (2022)](https://arxiv.org/abs/2209.10652) call this **superposition**. It explains why single neurons in a trained network often react to several unrelated things: the features are directions, not neurons. The tool for finding these directions is the one from this chapter. An overcomplete **sparse autoencoder** is trained on the activations of a language model, and its hidden units are often easier to interpret than the neurons themselves.
+
+Why does an L1 penalty give sparse codes? Read the loss $\frac1{2\sigma^2}\lVert x-Dh\rVert^2+\alpha\lVert h\rVert_1$ as a negative log-probability. The second term is a Laplace prior $p(h)\propto e^{-\alpha\lvert h\rvert}$, with a sharp peak at 0. We ask for the most probable code under the belief that most entries are zero.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+data = np.array([-1.0, 1.0, 1.5]); s = 0.4                 # the "data": three points on a line
+def best(t):                                               # E[x | noisy x]
+    w = np.exp(-(t - data)**2 / (2 * s * s)); return w @ data / w.sum()
+logp = lambda t: np.log(np.exp(-(t - data)**2 / (2 * s * s)).sum())
+for t in np.linspace(-2, 2, 21):
+    score = (logp(t + 1e-5) - logp(t - 1e-5)) / 2e-5
+    assert np.isclose(best(t), t + s * s * score, atol=1e-6)            # Tweedie
+
+a, lam, dt = 0.01, 4.0, 1e-4; b = a                        # the S-curve
+for i in range(20000):
+    a, b = a + dt * lam * (1 - a * b) * b, b + dt * lam * (1 - a * b) * a
+    if i == 9999:
+        assert np.isclose(a * b, 1 / (1 + (1e4 - 1) * np.exp(-2 * lam * 1.0)), rtol=0.02)
+
+V = rng.normal(size=(3000, 1000)); V /= np.linalg.norm(V, axis=1, keepdims=True)
+print(np.abs(V @ V.T - np.eye(3000)).max().round(2))       # 3000 directions, all within 0.2
+assert np.abs(V @ V.T - np.eye(3000)).max() < 0.2
+```
+
+:::answer[Prove it yourself: what does the best denoiser do for one single data point x₀?]
+Every noisy input comes from $x_0$, so $r^*(\tilde x)=x_0$ everywhere. Check with the formula: $p_\sigma$ is a normal distribution around $x_0$, with $\nabla\log p_\sigma=-(\tilde x-x_0)/\sigma^2$. Then $\tilde x+\sigma^2\nabla\log p_\sigma=x_0$. An autoencoder that has memorised a single picture turns everything into this picture.
+:::
 
 ## Common mistakes
 

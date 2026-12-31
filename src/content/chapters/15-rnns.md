@@ -112,6 +112,24 @@ $$
 The products of neighbours can be written in short as $\frac{\partial s_4}{\partial s_k}$, with $\frac{\partial s_4}{\partial s_4}=I$.
 :::
 
+:::slow[count the paths in the smallest RNN]
+Take one linear unit, $s_t=w\,s_{t-1}+x_t$, with $s_0=0$ and the inputs $1,0,0$. Let $w=0.5$.
+
+1. **Forward:** $s_1=1$, $s_2=0.5$, $s_3=0.25$. In general $s_3=w^2$.
+2. **The answer we expect:** $\frac{ds_3}{dw}=2w=1$.
+3. **Now with the formula.** The weight is used at three places.
+
+| Place | Explicit part | Way to $s_3$ | Product |
+|---|---|---|---|
+| step 3 | $s_2=0.5$ | $1$ | $0.5$ |
+| step 2 | $s_1=1$ | $w=0.5$ | $0.5$ |
+| step 1 | $s_0=0$ | $w^2=0.25$ | $0$ |
+
+4. **Sum:** $1$. It fits.
+
+The column "way to $s_3$" is the product that causes all the trouble: one factor $w$ for each step back. For an input 50 steps ago it would be $0.5^{50}\approx10^{-15}$.
+:::
+
 :::formula[Backpropagation through time (BPTT)]
 $$
 \frac{\partial\mathscr L_t}{\partial W}=\frac{\partial\mathscr L_t}{\partial s_t}\sum_{k=1}^t\frac{\partial s_t}{\partial s_k}\frac{\partial^+s_k}{\partial W}
@@ -236,6 +254,151 @@ for t in range(30):
     J = np.diag(1 - s ** 2) @ W @ J
 assert np.linalg.norm(J, 2) <= 0.9 ** 30
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+A recurrent network is a dynamical system that is pushed by its inputs. That view answers what the simple bound with $\gamma\lambda$ leaves open: *when* do gradients really vanish or explode, and can we have memory without either?
+
+### Norm or eigenvalue? Both, at different times
+
+**The idea.** The largest singular value says how much *one* step can stretch. The largest eigenvalue says what happens in the *long run*. A matrix can be harmless in the long run and still blow signals up twentyfold on the way.
+
+Without inputs and non-linearity, the state is $s_t=W^ts_0$. Let $\rho$ be the largest absolute eigenvalue, called the **spectral radius**. Then
+
+$$
+\rho^t\le\lVert W^t\rVert\le\lVert W\rVert^t,\qquad\lim_{t\to\infty}\lVert W^t\rVert^{1/t}=\rho
+$$
+
+:::example[A decaying matrix that explodes first]
+$$
+\begin{aligned}&W=\begin{bmatrix}0.9&5\\0&0.9\end{bmatrix},\\& W^t=\begin{bmatrix}0.9^t&5t\cdot0.9^{t-1}\\0&0.9^t\end{bmatrix}\end{aligned}
+$$
+
+Both eigenvalues are 0.9, so everything dies out in the end. But the corner grows at first. At $t=9$ it is $45\cdot0.9^8=19.4$.
+:::
+
+This only happens if the eigenvectors aren't perpendicular (the matrix is **non-normal**). For symmetric or orthogonal matrices, $\lVert W\rVert=\rho$, and both views agree. Real networks need this transient growth: a purely feedforward chain has only eigenvalues of 0, and still passes a signal through many stages.
+
+### The true growth rate: Lyapunov exponents
+
+With $\tanh$ and inputs, each step multiplies by a different matrix $J_t=\text{diag}(\phi'(a_t))\,W$. The average growth per step is the **Lyapunov exponent**:
+
+$$
+\lambda_1=\lim_{T\to\infty}\frac1T\ln\lVert J_T\cdots J_2J_1u\rVert
+$$
+
+- $\lambda_1<0$: small differences die out. The network forgets its start, and gradients vanish.
+- $\lambda_1>0$: small differences grow. The network is **chaotic**, and gradients explode.
+
+:::derive[Where chaos begins in a large random network]
+Take $s_t=\tanh(Ws_{t-1})$ with independent weights of variance $g^2/d$. As in chapter 10, a large network averages out its randomness. A small difference $u$ becomes $\text{diag}(\phi')Wu$, and its mean square is multiplied by $g^2\,\mathbb E[\phi'^2]$. So
+
+$$
+\lambda_1=\tfrac12\ln\big(g^2\,\mathbb E[\phi'(a)^2]\big)
+$$
+
+For $g<1$ the state goes to 0, where $\phi'=1$, so $\lambda_1=\ln g<0$. For $g>1$ the state 0 becomes unstable, and in a large network the motion is chaotic ([Sompolinsky and colleagues, 1988](https://doi.org/10.1103/PhysRevLett.61.259)). The border is $g=1$.
+:::
+
+::viz{name=d15-lyapunov}
+
+Inputs push units towards saturation, where $\phi'$ is small. So a driven network is calmer than a free one, and can stand a larger $g$.
+
+### Reliable memory makes gradients vanish
+
+This is the core of the paper by [Bengio and colleagues (1994)](https://doi.org/10.1109/72.279181), and it is deeper than "the product of small numbers is small".
+
+:::derive[The dilemma]
+To store one bit **reliably**, the state must resist noise. So there have to be two regions, for 0 and for 1, and a small disturbance inside a region must fade away. Fading means that the map contracts there: $\lVert\partial s_t/\partial s_{t-1}\rVert<1$ at every step.
+
+But then
+
+$$
+\left\lVert\frac{\partial s_t}{\partial s_k}\right\rVert\le\prod_{j=k+1}^t\left\lVert\frac{\partial s_j}{\partial s_{j-1}}\right\rVert\to0
+$$
+
+**Exactly when the network remembers safely, the gradient that could teach it to remember vanishes.**
+:::
+
+There is a way out: a system that neither contracts nor expands, with a factor of exactly 1. It keeps information, though it doesn't correct errors. The cell state of the LSTM with an open forget gate is such a system. Another one is a network whose matrix $W$ is kept **orthogonal**, which preserves lengths exactly.
+
+### Could we compute gradients without going back?
+
+Yes. Differentiate the state with respect to the weights *while* moving forward. With $P_t=\frac{\partial s_t}{\partial W}$, the equation from above is already a recursion:
+
+$$
+P_t=\frac{\partial^+s_t}{\partial W}+\frac{\partial s_t}{\partial s_{t-1}}P_{t-1}
+$$
+
+This is **real-time recurrent learning**, RTRL ([Williams and Zipser, 1989](https://doi.org/10.1162/neco.1989.1.2.270)). It needs no past. But $P_t$ has $d\times d^2$ entries, and each step multiplies it by a $d\times d$ matrix.
+
+| | Work per step | Memory |
+|---|---|---|
+| BPTT over $T$ steps | $O(d^2)$ | $O(Td)$, grows with time |
+| RTRL | $O(d^4)$ | $O(d^3)$, constant |
+
+It is forward mode against reverse mode again, as in chapter 4. For $d=100$, RTRL does 10,000 times the work. Truncated BPTT is the usual compromise. But remember that its gradient is **biased**: it isn't the right gradient plus noise, but systematically lacks everything older than $\tau$. More data doesn't cure that.
+
+### The return of the linear RNN
+
+**The idea.** The non-linearity in the recurrence prevents parallel computing. Leave it out there, and put it *between* the layers instead. What remains can be computed in parallel, and its memory can be designed.
+
+Take $s_t=\Lambda s_{t-1}+Ux_t$ with a diagonal $\Lambda$ (possibly complex). Unrolled:
+
+$$
+s_t=\sum_{k=0}^{t-1}\Lambda^k\,U\,x_{t-k}
+$$
+
+That is a **convolution** with the endless filter $\Lambda^kU$. An entry $\lambda_i$ close to 1 gives a long memory, and $\lvert\lambda_i\rvert\le1$ can be guaranteed by construction.
+
+:::derive[Why it can be computed in parallel]
+One step is the map $s\mapsto As+b$ with $A=\Lambda$ and $b=Ux_t$. Two steps in a row are again such a map:
+
+$$
+A_2(A_1s+b_1)+b_2=(A_2A_1)\,s+(A_2b_1+b_2)
+$$
+
+So steps can be joined in pairs, the pairs in pairs, and so on. With enough processors, $T$ steps take about $\log_2T$ rounds, not $T$. With $\tanh$ in between, two steps can't be joined into one simple map, and this fails.
+:::
+
+This is the basis of the **state space models**, such as S4 ([Gu and colleagues, 2021](https://arxiv.org/abs/2111.00396)) and the linear recurrent unit ([Orvieto and colleagues, 2023](https://arxiv.org/abs/2303.06349)). They train in parallel like a transformer, and generate with a constant state like an RNN.
+
+```python
+import numpy as np
+W = np.array([[0.9, 5], [0, 0.9]])
+size = [np.linalg.norm(np.linalg.matrix_power(W, t), 2) for t in range(200)]
+print(round(max(size), 1), int(np.argmax(size)), size[-1] < 1e-5)        # large first, then gone
+assert max(size) > 19 and size[-1] < 1e-5
+
+def exponent(g, d=600, T=300, seed=0):
+    rng = np.random.default_rng(seed)
+    W = g / np.sqrt(d) * rng.normal(size=(d, d))
+    s, u, total = rng.normal(size=d), rng.normal(size=d), 0.0
+    u /= np.linalg.norm(u)
+    for t in range(T):
+        s = np.tanh(W @ s); u = (1 - s**2) * (W @ u)
+        n = np.linalg.norm(u); u /= n
+        if t >= 100: total += np.log(n)
+    return total / (T - 100)
+print([round(exponent(g), 2) for g in (0.8, 1.5, 2.5)])    # below 0, then above 0
+assert abs(exponent(0.8) - np.log(0.8)) < 0.05 and exponent(1.5) > 0.02 and exponent(2.5) > exponent(1.5)
+
+rng = np.random.default_rng(1)                             # joining steps in pairs gives the same state
+lam, x = np.array([0.99, 0.5]), rng.normal(size=(8, 2))
+s = np.zeros(2)
+for v in x: s = lam * s + v
+maps = [(lam, v) for v in x]
+while len(maps) > 1: maps = [(b[0] * a[0], b[0] * a[1] + b[1]) for a, b in zip(maps[::2], maps[1::2])]
+assert np.allclose(maps[0][1], s)
+```
+
+:::answer[Prove it yourself: can a tanh unit remember one bit?]
+Look at $s_t=\tanh(ws_{t-1})$. For $w\le1$ the only fixed point is 0, and everything is forgotten. For $w>1$ there are three: 0 and $\pm s^*$. The slope at $\pm s^*$ is $w(1-s^{*2})$, and it is below 1, so both are stable: one bit is stored. For $w=2$, $s^*=0.957$ and the slope is $0.166$. After 10 steps the gradient has shrunk by the factor $0.166^{10}\approx1.6\times10^{-8}$. The bit is safe, and the gradient is gone: the dilemma in one unit.
+:::
 
 ## Common mistakes
 

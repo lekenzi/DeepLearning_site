@@ -2,7 +2,7 @@
 import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 const b = import.meta.env.BASE_URL.replace(/\/$/, ''), chapters = await getCollection('chapters');
-const packs = import.meta.glob<{ default: Record<string, { title: string }> }>('../viz/f*.ts', { eager: true });
+const packs = import.meta.glob<{ default: Record<string, { title: string }> }>(['../viz/f*.ts', '../viz/d[abc].ts'], { eager: true });
 const title = Object.fromEntries(Object.values(packs).flatMap((m) => Object.entries(m.default).map(([k, v]) => [k, v.title])));
 const G: [string, string, string[]][] = [
   ['Building blocks', 'Neurons, activation functions and losses.', ['f2-neuron', 'f10-activations', 'f4-losses']],
@@ -14,6 +14,10 @@ const G: [string, string, string[]][] = [
   ['Transformer', 'A small trained model, opened up.', ['f18-model', 'f18-self', 'f18-heads', 'f18-position']],
   ['Graphs and energy', 'Bayesian and Markov networks, and Boltzmann machines.', ['f19-sampling', 'f20-ring', 'f21-rbm', 'f22-chain', 'f22-cd']],
   ['Models that create', 'VAE, NADE, MADE, GAN and diffusion.', ['f23-vae', 'f23-clouds', 'f24-nade', 'f24-made', 'f25-gan', 'f25-losses', 'f25-dcgan', 'f25-diffusion']],
+  ['Theory: learning', 'Curvature, momentum, memory and what goes wrong with Adam.', ['d3-rates', 'd5-damping', 'd6-amsgrad', 'd4-checkpoint', 'd10-chaos', 'd15-lyapunov', 'd16-clocks']],
+  ['Theory: what can be learnt', 'Counting, noise, and double descent.', ['d2-cover', 'd7-noise', 'd9-double', 'd13-focal', 'd12-field', 'd14-path']],
+  ['Theory: words and attention', 'Word vectors, look-up, collapse and rotary positions.', ['d11-sgns', 'd17-kernel', 'd18-collapse', 'd18-rope']],
+  ['Theory: energy, chance and creation', 'Hopfield, Ising, EM, mixing, flows and games.', ['d1-hopfield', 'd19-doing', 'd20-ising', 'd21-em', 'd22-gap', 'd8-score', 'd23-noise', 'd24-flow', 'd25-modes', 'd25-circle']],
 ];
 const all = G.flatMap((g) => g[2]), miss = Object.keys(title).filter((k) => !all.includes(k)), extra = all.filter((k) => !title[k]);
 if (miss.length || extra.length) throw new Error('Gallery out of step: ' + [...miss, ...extra].join(', '));

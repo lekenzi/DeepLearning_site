@@ -175,6 +175,23 @@ $$
 The right side grows like $\delta\sqrt k$ without limit. But a cosine is never more than 1. So $k$ can't grow for ever. $\blacksquare$
 :::
 
+:::slow[the proof with numbers]
+Take $w_0=0$ and a margin of $\delta=0.5$. Follow two quantities while the corrections go on.
+
+1. **Progress in the right direction** grows by at least $0.5$ per correction. After $k$ corrections it is at least $0.5k$.
+2. **The length** squared grows by at most 1 per correction. After $k$ corrections the length is at most $\sqrt k$.
+3. **Progress can't be larger than length**, because the shadow of an arrow is never longer than the arrow.
+
+| Corrections $k$ | Progress, at least | Length, at most | Possible? |
+|---|---|---|---|
+| 1 | 0.5 | 1 | yes |
+| 2 | 1.0 | 1.41 | yes |
+| 4 | 2.0 | 2 | just about |
+| 5 | 2.5 | 2.24 | **no** |
+
+So there can't be a fifth correction. In general, $\delta k\le\sqrt k$ gives $k\le\frac1{\delta^2}=4$. Halve the margin, and the limit is four times as high.
+:::
+
 Start from $w_0=0$ and this becomes $k\delta/\sqrt k\le1$, which gives a clean bound:
 
 :::formula[Number of corrections, from a zero start]
@@ -257,6 +274,129 @@ print("OR ", learn([0, 1, 1, 1]))           # weights -1, 1, 1 after 5 correctio
 print("XOR", learn([0, 1, 1, 0])[0])        # None: it never settles
 assert learn([0, 1, 1, 1])[0].tolist() == [-1, 1, 1] and learn([0, 1, 1, 0])[0] is None
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+The convergence proof says that the perceptron finds a line **if there is one**. How often is there one? How much can a single unit memorise? And why should it be right about points it has never seen?
+
+### How many ways can a line divide $N$ points?
+
+**The idea.** Give $N$ points random labels. A few points can always be separated. Many points almost never can. Thomas Cover found the exact count in 1965, and the change between the two is surprisingly sudden.
+
+Let $d$ be the number of weights, bias included. Let the points be in *general position*: any $d$ of them (with the 1 for the bias) are linearly independent. A **dichotomy** is one way of labelling all points.
+
+:::formula[Cover's counting theorem]
+The number of linearly separable dichotomies of $N$ points is
+$$
+C(N,d)=2\sum_{k=0}^{d-1}\binom{N-1}k
+$$
+:::
+
+:::derive[Count by adding one point at a time]
+Think in the space of weights. Each point $x$ defines a plane $w^\top x=0$ in it. $N$ points cut the space into cones, and all weights in one cone give the same labels. So $C(N,d)$ is the number of cones.
+
+Add a new point $p$ with its plane $w^\top p=0$. For each existing cone there are two cases:
+- The plane misses the cone. Then the label of $p$ is forced. One dichotomy stays one.
+- The plane cuts the cone. Then both labels are possible. One becomes two.
+
+How many cones are cut? As many as there are cones *inside* the plane. The plane is a weight space with one dimension less, so there are $C(N,d-1)$. Hence
+
+$$
+C(N+1,d)=C(N,d)+C(N,d-1)
+$$
+
+with $C(1,d)=2$ and $C(N,1)=2$. This is the rule of Pascal's triangle. The formula follows by induction, using $\binom{N-1}k+\binom{N-1}{k-1}=\binom Nk$.
+:::
+
+**Check.** Two inputs and a bias: $d=3$. The four corners of the square: $N=4$. So $C=2(1+3+3)=14$. Those are the 14 of 16 Boolean functions from above, now derived and not counted. (For three inputs the formula gives 128, but the true number is 104. The corners of a cube aren't in general position, because four of them lie on one face. Then the formula is only an upper bound.)
+
+:::derive[Two weights' worth of points]
+What share $C(N,d)/2^N$ of all labellings is separable? For $N\le d$ the sum contains every binomial coefficient, so the share is 1. For $N=2d$ the sum runs over exactly half of the row $2d-1$ of Pascal's triangle. By symmetry it is half of $2^{2d-1}$, so $C=2^{2d-1}$, and the share is exactly $\frac12$.
+:::
+
+So a unit with $d$ weights can memorise about $2d$ random labels. For large $d$ the change is abrupt: just below $2d$ points almost everything works, just above almost nothing does.
+
+::viz{name=d2-cover}
+
+### VC dimension: when does learning become possible?
+
+A model that can produce *every* labelling of the data has learnt nothing by fitting it. The **VC dimension** is the largest number of points for which some arrangement can still be labelled in all $2^N$ ways. For the perceptron, $C(N,d)=2^N$ up to $N=d$, and $C(d+1,d)=2^{d+1}-2$. Two labellings are missing. So
+
+$$
+\text{VC}(\text{perceptron with }n\text{ inputs})=n+1
+$$
+
+Fit many more points than that, and success means something. Chapter 9 turns this into bounds on the test error.
+
+### The perceptron rule is gradient descent after all
+
+With labels $y=\pm1$, define the loss of one point as
+
+$$
+\ell(w)=\max(0,\,-y\,w^\top x)
+$$
+
+It is 0 for a correct point, and grows with the distance on the wrong side. Its gradient is $-yx$ for a wrong point and 0 for a correct one. A step of stochastic gradient descent with $\eta=1$ is $w\leftarrow w+yx$: the perceptron rule. Starting at $w=0$, the value of $\eta$ makes no difference. It scales $w$ as a whole, and the sign of $w^\top x$ stays the same.
+
+This also shows the weakness. The loss is happy as soon as the point is *just* right. Ask for a safety distance, $\max(0,1-y\,w^\top x)$, add a penalty on $\lVert w\rVert^2$, and you have the support vector machine.
+
+### Curved boundaries for free: the kernel trick
+
+Starting from $w=0$, every correction adds $\pm x_i$. So at any time
+
+$$
+w=\sum_i\alpha_iy_ix_i
+$$
+
+where $\alpha_i$ counts the corrections made on point $i$. To classify $x$ we only need dot products:
+
+$$
+w^\top x=\sum_i\alpha_iy_i\,x_i^\top x
+$$
+
+Now replace each $x_i^\top x$ by a function $k(x_i,x)$ that is a dot product *in some larger space*. For $k(x,z)=(1+x^\top z)^2$ and two inputs, that space has the coordinates $1,\sqrt2x_1,\sqrt2x_2,x_1^2,x_2^2,\sqrt2x_1x_2$. The product $x_1x_2$ is just what XOR needs. The perceptron solves it without ever computing the six coordinates, and the convergence proof still holds in the larger space.
+
+### Why it works on new points
+
+:::derive[Few mistakes imply a small test error]
+Draw $N+1$ points at random. Leave one out, train on the other $N$ until all are right, and test on the one left out. Because all orders are equally likely, the expected test error is the chance that the point left out is misclassified.
+
+Now a trick. Train on all $N+1$ points instead. A point on which **no** correction was made could have been left out without changing anything, and the result classifies it correctly. So only points with a correction can fail, and there are at most $R^2/\delta^2$ of them. Therefore
+
+$$
+\mathbb E[\text{test error}]\le\frac1{N+1}\,\mathbb E\!\left[\frac{R^2}{\delta^2}\right]
+$$
+
+([Freund and Schapire, 1999](https://doi.org/10.1023/A:1007662407062), give the careful version.)
+:::
+
+Look at what is missing: **the number of inputs.** With a wide margin, a perceptron can generalise in a million dimensions. The same theme returns in chapter 9: what counts is not how many weights there are, but how large they have to be.
+
+```python
+import numpy as np
+from math import comb
+C = lambda N, d: 2 * sum(comb(N - 1, k) for k in range(d))
+assert C(4, 3) == 14 and all(C(2 * d, d) * 2 == 2 ** (2 * d) for d in range(1, 30))
+assert all(C(N + 1, d) == C(N, d) + C(N, d - 1) for N in range(1, 12) for d in range(2, 9))
+
+X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]]); y = np.array([-1, 1, 1, -1])      # XOR
+K = (1 + X @ X.T) ** 2
+a = np.zeros(4)
+for _ in range(100):
+    for i in range(4):
+        if y[i] * (a * y @ K[:, i]) <= 0:
+            a[i] += 1
+print(a, (a * y @ K))                                      # all four now have the right sign
+assert np.all(y * (a * y @ K) > 0)
+```
+
+:::answer[Prove it yourself: show that the bound 1/δ² can be reached]
+Take $d$ inputs that are the unit vectors $e_1,\dots,e_d$, with labels $\pm1$, and count a score of 0 as a mistake. Start at $w=0$. Each $e_i$ gives a score of 0 on the first visit, because the others are perpendicular to it. So each costs exactly one correction, $d$ in total. The best unit vector is $w^*=\frac1{\sqrt d}(y_1,\dots,y_d)$ with the margin $\delta=\frac1{\sqrt d}$. So $1/\delta^2=d$. No proof can give a better general bound.
+:::
 
 ## Common mistakes
 

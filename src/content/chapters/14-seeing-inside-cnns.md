@@ -201,6 +201,15 @@ The same method has a dark side. Start with a photo of a bus, and maximise the s
 [Goodfellow and colleagues (2014)](https://arxiv.org/abs/1412.6572) gave a simple explanation. Change every pixel by a tiny $\epsilon$, always in the direction that raises the score: $x+\epsilon\,\text{sign}(w)$. The score of a linear unit changes by $\epsilon\sum_i|w_i|$. This sum grows with the number of pixels. In 150,000 dimensions, many invisible changes add up to a large one. In our animation, with only 100 pixels, the changes have to be much larger, and you can see them.
 :::
 
+:::slow[how can an invisible change flip a decision?]
+Take a picture with $224\times224\times3=150{,}528$ numbers. Let every weight of a linear score have the size $0.01$, half of them positive. Change every number by only $\epsilon=0.01$, far too little to see.
+
+1. **A random change.** The signs of the changes don't fit the signs of the weights. The terms of size $0.0001$ partly cancel, and the sum grows only like the square root: $0.0001\times\sqrt{150{,}528}\approx0.04$. Nothing happens.
+2. **A chosen change**, with the sign of each weight. Now *all* terms are positive: $0.0001\times150{,}528\approx15$. The score is turned upside down.
+
+The factor between the two is $\sqrt n\approx388$. So noise is harmless and an attack isn't, although every single pixel changes by the same amount. A network that survives random noise has not been shown to be safe.
+:::
+
 ## Worked example
 
 :::example[Passing a ReLU backwards]
@@ -262,6 +271,151 @@ assert scores(y)[0][target] > scores(x)[0][target]
 V = rng.random((50, 4))              # 50 places, 4 feature maps
 assert np.allclose(V.T @ V, V[::-1].T @ V[::-1])
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+Which explanation of a decision is the *right* one? Which small change fools a network most? Both questions have mathematical answers, if you first say exactly what you want.
+
+### Why a gradient can be zero at an important pixel
+
+**The idea.** The gradient asks: what happens if I change this pixel a *little*? But the network may already be so sure that a little changes nothing. Then the gradient is 0, although without the pixel the decision would be different.
+
+Take $F(x)=1-\text{ReLU}(1-x)$ at $x=2$. The function rises from 0 to 1 and stays there. The gradient at $x=2$ is 0. Yet the input clearly made the difference between $F(0)=0$ and $F(2)=1$.
+
+[Sundararajan and colleagues (2017)](https://arxiv.org/abs/1703.01365) don't look at one point. They walk from a neutral picture $x'$ (for example a black one) to the real $x$, and collect the gradients on the way:
+
+:::formula[Integrated gradients]
+$$
+\begin{aligned}&\text{IG}_i(x)\\&\quad =(x_i-x_i')\int_0^1\frac{\partial F}{\partial x_i}\big(x'+s(x-x')\big)\,ds\end{aligned}
+$$
+:::
+
+:::derive[The contributions add up exactly]
+Let $\phi(s)=F(x'+s(x-x'))$. By the chain rule, $\phi'(s)=\sum_i(x_i-x_i')\,\partial_iF$. Integrate from 0 to 1:
+
+$$
+\begin{aligned}\sum_i\text{IG}_i(x)&=\int_0^1\phi'(s)\,ds\\&=F(x)-F(x')\qquad\blacksquare\end{aligned}
+$$
+
+This property is called **completeness**. Nothing is lost, and nothing is counted twice. For the example above, $\text{IG}=(2-0)\cdot\frac12=1$: the slope is 1 on the first half of the way.
+:::
+
+::viz{name=d14-path}
+
+The weak point is the baseline $x'$. A black baseline gives black pixels no credit, even where black matters. There is no neutral picture for all purposes.
+
+### Fair shares: Shapley values
+
+**The idea.** Treat pixels as players who earn the score together. How should they divide it fairly? Game theory answered this in 1953.
+
+Let $v(S)$ be the score if only the features in $S$ are known. Let the features arrive one after another, in random order, and give each one the increase that it causes. The average over all orders is the **Shapley value**:
+
+$$
+\phi_i=\sum_{S\not\ni i}\frac{\lvert S\rvert!\,(n-\lvert S\rvert-1)!}{n!}\big[v(S\cup\{i\})-v(S)\big]
+$$
+
+It is the *only* rule with four properties. The shares add up to the total. Equal players get equal shares. A player who never changes anything gets nothing. And for the sum of two games, the shares add up.
+
+The price: $2^n$ subsets. For 100,000 pixels that is hopeless, so one samples orders or groups pixels into regions ([Lundberg and Lee, 2017](https://arxiv.org/abs/1705.07874)). And there is a hidden choice again: what does it mean that a pixel is "unknown"? Grey, blurred, or drawn from other pictures? Each gives different values.
+
+### The worst small change: a duality of norms
+
+:::derive[The best attack on a linear score]
+Let the score be $w^\top x$ and the change $\delta$ limited by $\lvert\delta_i\rvert\le\epsilon$ for every pixel. Then
+
+$$
+w^\top\delta=\sum_iw_i\delta_i\le\epsilon\sum_i\lvert w_i\rvert=\epsilon\,\lVert w\rVert_1
+$$
+
+with equality for $\delta=\epsilon\,\text{sign}(w)$. If instead the total length is limited, $\lVert\delta\rVert_2\le\epsilon$, the best is $\delta=\epsilon\frac w{\lVert w\rVert_2}$, with the effect $\epsilon\lVert w\rVert_2$.
+:::
+
+In general, an attack limited in one norm gains $\epsilon$ times the **dual norm** of the gradient. That is the *fast gradient sign method* seen from above. It also explains the role of the dimension. If all $\lvert w_i\rvert$ are about equal, then $\lVert w\rVert_1\approx\sqrt n\,\lVert w\rVert_2$. With $n=150{,}000$ that is a factor of 390.
+
+**Distance to the boundary.** For a linear classifier with score $w^\top x+b$, the smallest change that flips the decision has the length $\frac{\lvert w^\top x+b\rvert}{\lVert w\rVert_2}$. For a deep network, repeat this with a new linear approximation at each step.
+
+**Defence.** Train against the worst case ([Madry and colleagues, 2017](https://arxiv.org/abs/1706.06083)):
+
+$$
+\min_\theta\;\mathbb E_{(x,y)}\Big[\max_{\lVert\delta\rVert_\infty\le\epsilon}\mathscr L(\theta;x+\delta,y)\Big]
+$$
+
+For a linear classifier with labels $\pm1$ and loss $\ell(\text{margin})$ the inner problem is already solved: the margin $y\,w^\top x$ falls by $\epsilon\lVert w\rVert_1$. So adversarial training is ordinary training with a penalty on the L1 norm *inside* the loss. It asks for a safety distance, and pays with some accuracy on clean pictures.
+
+### A guarantee instead of a hope
+
+Defences were often broken a few weeks later. A better goal is a **proof** that no small change can flip the answer. Surprisingly, noise delivers one ([Cohen and colleagues, 2019](https://arxiv.org/abs/1902.02918)).
+
+Build a new classifier $g$ from any network $f$: add Gaussian noise of strength $\sigma$ to the picture many times, and take the most frequent answer. Let $p>\frac12$ be the share of the winner.
+
+:::derive[How far can the picture move?]
+What is the worst network $f$ that still says "bus" in a share $p$ of the noisy pictures? The one that loses its answers fastest if we move by $\delta$. By a classic result of statistics (the Neyman–Pearson lemma), that is a half-space: say "bus" on one side of a plane perpendicular to $\delta$.
+
+For a half-space we can calculate. It has the share $p$ if the plane lies $\sigma\,\Phi^{-1}(p)$ away from $x$, where $\Phi$ is the distribution function of the normal distribution. After a move by $\lVert\delta\rVert$ towards the plane, the share is
+
+$$
+\Phi\Big(\Phi^{-1}(p)-\frac{\lVert\delta\rVert}\sigma\Big)
+$$
+
+It stays above $\frac12$ as long as
+
+$$
+\lVert\delta\rVert_2<\sigma\,\Phi^{-1}(p)
+$$
+:::
+
+For $p=0.9$ and $\sigma=0.5$, *no* attack with a length below 0.64 can succeed, however clever. The guarantee holds for any network, without looking inside. Its price is accuracy, because the network must work on noisy pictures.
+
+### What does the Gram matrix measure?
+
+**The idea.** Treat the feature vectors at all positions as a cloud of points. Matching Gram matrices means matching the second moments of two clouds.
+
+:::derive[Style loss compares distributions]
+Let $x_t$ and $y_t$ be the rows of $V$ for the new picture and the style picture. With $G=\sum_tx_tx_t^\top$ and $A=\sum_ty_ty_t^\top$,
+
+$$
+\begin{aligned}\lVert G-A\rVert_F^2={}&\sum_{t,u}(x_t^\top x_u)^2+\sum_{t,u}(y_t^\top y_u)^2\\&-2\sum_{t,u}(x_t^\top y_u)^2\end{aligned}
+$$
+
+because $\text{tr}(xx^\top yy^\top)=(x^\top y)^2$. This is the **maximum mean discrepancy**, a general distance between two samples, with the kernel $k(x,y)=(x^\top y)^2$.
+:::
+
+So style transfer compares *distributions of features*, and forgets the positions ([Li and colleagues, 2017](https://arxiv.org/abs/1701.01036)). Other kernels, or simply matching the mean and variance of each channel, give styles too.
+
+```python
+import numpy as np
+from math import factorial
+from itertools import combinations
+rng = np.random.default_rng(0)
+W1, W2 = rng.normal(size=(12, 6)), rng.normal(size=12)
+F = lambda x: W2 @ np.maximum(0, W1 @ x)
+dF = lambda x: W1.T @ (W2 * (W1 @ x > 0))
+x, base = rng.normal(size=6), np.zeros(6)
+s = (np.arange(20000) + 0.5) / 20000
+IG = (x - base) * np.mean([dF(base + a * (x - base)) for a in s], axis=0)
+assert np.isclose(IG.sum(), F(x) - F(base), atol=1e-3)     # completeness
+
+def shapley(v, n):
+    out = np.zeros(n)
+    for i in range(n):
+        for r in range(n):
+            for S in combinations([j for j in range(n) if j != i], r):
+                out[i] += factorial(r) * factorial(n - r - 1) / factorial(n) * (v(S + (i,)) - v(S))
+    return out
+v = lambda S: F(np.array([x[j] if j in S else 0 for j in range(6)]))
+assert np.isclose(shapley(v, 6).sum(), F(x) - F(base))     # the shares add up, too
+
+w, e = rng.normal(size=6), 0.1                             # the sign attack is the best one
+assert all(w @ rng.uniform(-e, e, 6) <= e * np.abs(w).sum() for _ in range(1000))
+```
+
+:::answer[Prove it yourself: what do integrated gradients and Shapley give for F = x₁x₂ at (1, 1) with baseline 0?]
+*Integrated gradients:* on the path, $\partial_1F=x_2=s$, so $\text{IG}_1=\int_0^1s\,ds=\frac12$, and the same for the other. *Shapley:* $v(\{1\})=v(\{2\})=0$ and $v(\{1,2\})=1$. Whoever comes second gets everything, so each gets $\frac12$ on average. Here they agree. For $F=\min(x_1,x_2)$ at $(1,2)$ they don't: IG gives $(1,0)$, because $x_1$ is the smaller one along the whole path, and Shapley gives $(\frac12,\frac12)$.
+:::
 
 ## Common mistakes
 

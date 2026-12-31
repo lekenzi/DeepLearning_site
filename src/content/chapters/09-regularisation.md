@@ -122,6 +122,18 @@ $$
 Read it from the right: turn $w^*$ to the axes of the bowl, multiply each coordinate by $\frac{\lambda_i}{\lambda_i+\alpha}$, and turn back.
 :::
 
+:::slow[two weights, one penalty]
+Two weights both want to be 2. The loss is steep along the first (curvature $\lambda=10$) and flat along the second ($\lambda=0.1$). Choose $\alpha=1$.
+
+1. **Steep:** the factor is $\frac{10}{10+1}=0.91$. The weight becomes $1.82$.
+2. **Flat:** the factor is $\frac{0.1}{0.1+1}=0.09$. The weight becomes $0.18$.
+3. **What does it cost?** The loss rises by $\frac\lambda2(w-2)^2$. Along the steep axis that is $5\times0.18^2=0.17$, along the flat one $0.05\times1.82^2=0.17$. Nearly the same.
+
+So the penalty asks each weight: *does the data really insist on you?* A flat direction means that the data hardly cares, so this weight was fitted mostly to noise. It is the one that goes.
+
+If you add up the factors, $0.91+0.09=1.0$, you get the **effective number of parameters**. We have two weights, but the model behaves as if it had one.
+:::
+
 - Steep direction, $\lambda_i\gg\alpha$: the factor is about 1. The loss cares about it, so it stays.
 - Flat direction, $\lambda_i\ll\alpha$: the factor is about 0. The loss hardly notices, so it goes.
 
@@ -302,6 +314,174 @@ e = rng.multivariate_normal(np.zeros(k), cov, size=100000).mean(axis=1)
 print(round((e ** 2).mean(), 2))          # 0.28
 assert abs((e ** 2).mean() - (V / k + (k - 1) / k * C)) < 0.01
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+Can we *prove* that a trained model works on new data? Yes, under conditions. The conditions are instructive, and so is the way in which they fail for deep networks.
+
+### Why training error is honest for one model, but not for the winner
+
+**The idea.** Test one fixed model on $N$ examples, and the result is close to the truth. But if you try a million models and keep the best, its score is partly luck, like the best of a million coin tossers.
+
+:::derive[A bound for finitely many models]
+For one fixed model with a loss between 0 and 1, **Hoeffding's inequality** says
+
+$$
+P\big(\lvert L-\hat L\rvert>\epsilon\big)\le2e^{-2N\epsilon^2}
+$$
+
+Here $L$ is the true error and $\hat L$ the error on $N$ independent examples. For a set $\mathcal H$ of models, the probability that *any* of them deceives us is at most the sum:
+
+$$
+P\big(\text{some }h:\lvert L-\hat L\rvert>\epsilon\big)\le2\lvert\mathcal H\rvert e^{-2N\epsilon^2}
+$$
+
+Set the right side to $\delta$ and solve for $\epsilon$. With probability $1-\delta$, for **all** models at once:
+
+$$
+L\le\hat L+\sqrt{\frac{\ln\lvert\mathcal H\rvert+\ln\frac2\delta}{2N}}
+$$
+:::
+
+So what counts is the *logarithm* of the number of models: the number of bits needed to name one. Our network from chapter 4 has 89,610 parameters of 32 bits, so $\ln\lvert\mathcal H\rvert\approx2$ million. With the 60,000 examples of MNIST the bound says: the test error is at most the training error plus 4.07. An error can't exceed 1. **The statement is true and worthless.** Such a bound is called *vacuous*.
+
+### Better: measure how well the class fits pure noise
+
+Instead of counting models, ask how well the best of them can follow random signs $s_i=\pm1$:
+
+:::formula[Rademacher complexity]
+$$
+\mathfrak R_N=\mathbb E_s\Big[\sup_{h\in\mathcal H}\frac1N\sum_{i=1}^Ns_ih(x_i)\Big]
+$$
+:::
+
+It is 0 for a single model, and 1 for a class that can produce any signs. The gap between true and training error is, on average, at most $2\mathfrak R_N$.
+
+:::derive[Linear models: the norm counts, not the number of weights]
+Take $h(x)=w^\top x$ with $\lVert w\rVert\le B$ and $\lVert x_i\rVert\le R$. The best $w$ points along $\sum_is_ix_i$, so
+
+$$
+\mathfrak R_N=\frac BN\,\mathbb E\Big\lVert\sum_is_ix_i\Big\rVert\le\frac BN\sqrt{\mathbb E\Big\lVert\sum_is_ix_i\Big\rVert^2}
+$$
+
+The signs are independent, so all mixed terms vanish and $\mathbb E\lVert\sum_is_ix_i\rVert^2=\sum_i\lVert x_i\rVert^2\le NR^2$. Therefore
+
+$$
+\mathfrak R_N\le\frac{BR}{\sqrt N}
+$$
+:::
+
+The dimension has disappeared. **This is the theoretical reason for weight decay**: limiting $\lVert w\rVert$ limits the gap, however many weights there are.
+
+And deep networks? The experiment with random labels gives the answer. They fit random signs perfectly, so $\mathfrak R_N\approx1$, and this bound is vacuous, too. Any explanation that only looks at *which functions the network could represent* must fail. We have to ask *which one gradient descent finds*.
+
+### Gradient descent has a taste of its own
+
+**The idea.** With more parameters than examples, infinitely many solutions fit perfectly. Gradient descent doesn't pick one at random. Starting from zero, it goes to the smallest.
+
+:::derive[Implicit regularisation in linear regression]
+Minimise $\frac12\lVert Xw-y\rVert^2$ with $N$ examples in the rows of $X$ and $p>N$ weights. The gradient is $X^\top(Xw-y)$: always a combination of the rows of $X$. So if we start at $w=0$, all iterates stay in the row space, $w=X^\top a$ for some $a$. At the end $Xw=y$, so $XX^\top a=y$, and
+
+$$
+w_\infty=X^\top(XX^\top)^{-1}y
+$$
+
+Any other solution is $w_\infty+u$ with $Xu=0$. Since $w_\infty^\top u=a^\top Xu=0$, its length is $\sqrt{\lVert w_\infty\rVert^2+\lVert u\rVert^2}$. So $w_\infty$ is the **shortest** solution. $\blacksquare$
+:::
+
+Nobody asked for a short solution. It is a by-product of the algorithm and its start. For classification with separable data there is a matching result: the weights grow without limit, but their *direction* converges to that of the widest margin, the support vector machine ([Soudry and colleagues, 2017](https://arxiv.org/abs/1710.10345)).
+
+### Double descent, calculated
+
+Now we can compute the strange second descent. The truth is $y=x^\top w^*+\varepsilon$ with $D$ independent standard normal features and noise of variance $\sigma^2$. We only use $p$ of the features. The unused ones act as additional noise, so the total noise is
+
+$$
+\sigma_p^2=\sigma^2+\sum_{j\text{ unused}}(w_j^*)^2
+$$
+
+Fit with least squares (or, for $p>N$, the shortest solution). The expected squared error on new data is known exactly ([Belkin, Hsu and Xu, 2019](https://arxiv.org/abs/1903.07571)):
+
+$$
+\begin{aligned}p<N-1:\;&\sigma_p^2\Big(1+\frac p{N-p-1}\Big)\\p>N+1:\;&\sigma_p^2\Big(1+\frac N{p-N-1}\Big)\\&+\sum_{j\text{ used}}(w_j^*)^2\Big(1-\frac Np\Big)\end{aligned}
+$$
+
+:::intuition[Why the peak at p = N?]
+With exactly as many weights as examples, there is just one solution. It has to pass through every noisy point, whatever it costs, so the weights become enormous. With more weights there are many solutions, and the shortest is gentle again. The noise is spread over many directions, and each gets only a little.
+:::
+
+::viz{name=d9-double}
+
+A little weight decay removes the peak completely. So double descent isn't a law of nature. It shows what happens when nothing holds the weights back at the critical point.
+
+### Regularisers are beliefs
+
+Bayes' rule says $p(w\mid\text{data})\propto p(\text{data}\mid w)\,p(w)$. Take the negative logarithm, and the most probable weights minimise
+
+$$
+\underbrace{-\log p(\text{data}\mid w)}_{\text{loss}}\;\underbrace{-\log p(w)}_{\text{regulariser}}
+$$
+
+- A normal prior $w_j\sim\mathcal N(0,\tau^2)$ gives $\frac1{2\tau^2}\lVert w\rVert^2$: **L2**. A small $\alpha$ means a wide prior.
+- A Laplace prior gives $\alpha\sum\lvert w_j\rvert$: **L1**.
+
+:::derive[Why L1 gives exact zeros]
+Along one axis, minimise $\frac12(w-w^*)^2+\alpha\lvert w\rvert$. For $w>0$ the derivative is $w-w^*+\alpha$, zero at $w=w^*-\alpha$, which is only positive if $w^*>\alpha$. The case $w<0$ is the mirror image. If $\lvert w^*\rvert\le\alpha$, neither side has a zero, and the minimum sits in the corner $w=0$:
+
+$$
+\tilde w=\text{sign}(w^*)\max(0,\lvert w^*\rvert-\alpha)
+$$
+
+L2 *divides* the weight, $\tilde w=\frac{w^*}{1+\alpha}$. L1 *subtracts* from it.
+:::
+
+### A bound that sees flat minima
+
+The **PAC-Bayes** theorem replaces a single model by a cloud $Q$ of models, and compares it with a cloud $P$ chosen before seeing the data. With probability $1-\delta$:
+
+$$
+\mathbb E_Q[L]\le\mathbb E_Q[\hat L]+\sqrt{\frac{\text{KL}(Q\|P)+\ln\frac{2\sqrt N}\delta}{2N}}
+$$
+
+The number of parameters doesn't appear. Suppose the minimum is **flat**. Then we may shake the weights strongly without raising the training error. So $Q$ can be wide, closer to $P$, and the divergence is small. That gives the vague statement "flat minima generalise better" a precise form. [Dziugaite and Roy (2017)](https://arxiv.org/abs/1703.11008) optimised $Q$ and got the first bounds for a real network that were clearly below 1. (Flatness by itself can be misleading: rescaling two ReLU layers changes the curvature, but not the function.)
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+N, D, s2 = 30, 120, 0.25
+wstar = np.ones(D) / np.sqrt(D)                            # total signal 1
+def theory(p):
+    noise = s2 + (D - p) / D
+    return noise * (1 + p / (N - p - 1)) if p < N - 1 else noise * (1 + N / (p - N - 1)) + p / D * (1 - N / p)
+def simulate(p, runs=1500):
+    e = []
+    for _ in range(runs):
+        X = rng.normal(size=(N, D)); y = X @ wstar + np.sqrt(s2) * rng.normal(size=N)
+        w = np.zeros(D); w[:p] = np.linalg.pinv(X[:, :p]) @ y
+        e.append(np.sum((w - wstar)**2) + s2)
+    return np.mean(e)
+for p in (10, 20, 50, 120):
+    print(p, round(theory(p), 2), round(simulate(p), 2))
+    assert np.isclose(theory(p), simulate(p), rtol=0.06)
+
+X, y = rng.normal(size=(5, 12)), rng.normal(size=5)        # gradient descent finds the shortest solution
+w = np.zeros(12)
+for _ in range(5000): w -= 0.02 * X.T @ (X @ w - y)
+assert np.allclose(w, np.linalg.pinv(X) @ y)
+```
+
+:::answer[Prove it yourself: what does dropout do to a linear model?]
+Use inverted dropout on the inputs: $\tilde x_j=m_jx_j/p$, with $\mathbb E[\tilde x_j]=x_j$ and $\text{Var}(\tilde x_j)=x_j^2\frac{1-p}p$. As with input noise, the mixed terms vanish:
+
+$$
+\mathbb E(w^\top\tilde x-y)^2=(w^\top x-y)^2+\frac{1-p}p\sum_jw_j^2x_j^2
+$$
+
+So it is an L2 penalty in which each weight is weighted by the size of its feature.
+:::
 
 ## Common mistakes
 

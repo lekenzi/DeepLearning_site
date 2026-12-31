@@ -76,6 +76,18 @@ $$
 With $\beta=0.9$, steps in a steady direction become **10 times** longer. If the gradients alternate, $+g,-g,+g,\dots$, the size settles at only $\frac g{1+\beta}\approx0.53g$. Agreement is amplified and disagreement is damped.
 :::
 
+:::slow[watch the speed build up]
+Let every gradient be 1 and $\beta=0.9$. Each step keeps 90% of the old speed and adds 1.
+
+| Step | 1 | 2 | 3 | 10 | 22 | 44 |
+|---|---|---|---|---|---|---|
+| Speed $u_t$ | 1 | 1.9 | 2.71 | 6.51 | 9.02 | 9.90 |
+
+The limit is where gain and loss balance: $u=0.9u+1$, so $u=10$. That is the terminal velocity of a falling stone.
+
+**How long is the memory?** A gradient that is $j$ steps old counts with $0.9^j$. It has lost half of its say after $\frac{\ln0.5}{\ln0.9}\approx6.6$ steps. For $\beta=0.99$ it takes 69 steps. So a larger $\beta$ is faster *and* slower to react: after the slope turns round, the old speed carries on for a while. That is the overshooting you see in the animations.
+:::
+
 :::wrong[two forms, and a slip in the code]
 The lecture puts $\eta$ inside the sum: $\text{update}_t=\gamma\,\text{update}_{t-1}+\eta\nabla w_t$ and $w_{t+1}=w_t-\text{update}_t$. For a constant $\eta$ the two are the same. If $\eta$ changes during training they differ. The week 4 notes use one form in the formula and the other in the code. That code also computes `uw, ub` but subtracts `vw, vb`, which don't exist. The lecture's general term repeats $\nabla w_1$ where $\nabla w_2$ is meant.
 :::
@@ -213,6 +225,141 @@ assert np.allclose(run("plain", 2), [-4.608, 0])
 assert np.allclose(run("momentum", 2), [-4.428, -1.8])
 assert np.allclose(run("nesterov", 2), [-4.4352, 0])
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+"Momentum is faster" can be made exact. On a quadratic bowl we can solve everything by hand, and what we learn there explains most of what happens in real networks.
+
+### Plain gradient descent on a bowl
+
+**The idea.** Turn the coordinate system to the axes of the bowl. Then every axis is a separate problem with one number. The steepest axis limits the learning rate, and the flattest axis decides how long you wait.
+
+Let the curvatures along the axes be $\lambda_1,\dots,\lambda_n$, between $m$ and $M$. Along one axis, with $z$ the distance to the minimum, a step is $z\leftarrow z-\eta\lambda z$, so
+
+$$
+z_t=(1-\eta\lambda)^t\,z_0
+$$
+
+:::derive[The best single learning rate]
+We want the worst factor $\max_\lambda\lvert1-\eta\lambda\rvert$ to be small. The worst cases are the ends, $\lvert1-\eta m\rvert$ and $\lvert1-\eta M\rvert$. Raising $\eta$ improves the first and worsens the second. The best choice makes them equal, $1-\eta m=\eta M-1$, so
+
+$$
+\eta=\frac2{m+M},\qquad\text{factor}=\frac{M-m}{M+m}=\frac{\kappa-1}{\kappa+1}
+$$
+
+with the condition number $\kappa=M/m$.
+:::
+
+For $\kappa=100$ the error shrinks by only 2% per step.
+
+### Why momentum is faster: a square root
+
+Put both momentum equations into one. Since $w_{t+1}-w_t=-\eta u_t$ and $u_t=\beta u_{t-1}+\lambda z_t$ along one axis:
+
+$$
+z_{t+1}=(1+\beta-\eta\lambda)\,z_t-\beta\,z_{t-1}
+$$
+
+This is the equation of a **damped oscillator** in discrete time.
+
+:::derive[Solve it, and choose the best β]
+Try $z_t=r^t$. Then $r$ must satisfy
+
+$$
+r^2-(1+\beta-\eta\lambda)\,r+\beta=0
+$$
+
+The product of the two roots is $\beta$. If they are complex, they are conjugates, so both have the size $\sqrt\beta$. They are complex when $(1+\beta-\eta\lambda)^2<4\beta$, that is, when
+
+$$
+(1-\sqrt\beta)^2<\eta\lambda<(1+\sqrt\beta)^2
+$$
+
+**In this whole range, every axis shrinks at the same rate $\sqrt\beta$, steep or flat.** So choose $\eta$ and $\beta$ such that the range just covers all curvatures: $\eta m=(1-\sqrt\beta)^2$ and $\eta M=(1+\sqrt\beta)^2$. Divide the two equations and take the root:
+
+$$
+\sqrt\beta=\frac{\sqrt\kappa-1}{\sqrt\kappa+1},\qquad\eta=\frac4{(\sqrt M+\sqrt m)^2}
+$$
+:::
+
+:::formula[Rate per step on a quadratic]
+$$
+\begin{aligned}\text{gradient descent:}\quad&\frac{\kappa-1}{\kappa+1}\\\text{momentum:}\quad&\frac{\sqrt\kappa-1}{\sqrt\kappa+1}\end{aligned}
+$$
+:::
+
+For $\kappa=100$: a factor of 0.980 against 0.818. To reduce the error a million times takes about 690 steps against 69. (At the two ends of the range both roots coincide, which adds a factor proportional to $t$. It doesn't change the picture.)
+
+Too little momentum, and the flat axes crawl (real roots, *overdamped*). Too much, and all axes swing for a long time ($\sqrt\beta$ close to 1, *underdamped*). The best value lies exactly in between, like the shock absorbers of a car.
+
+::viz{name=d5-damping}
+
+### Could anything be faster still?
+
+:::derive[A limit for every method that only uses gradients]
+Start at $z_0$ and only add up gradients. After $t$ steps, the error along each axis is $z_t=p(\lambda)z_0$, where $p$ is a polynomial of degree $t$ with $p(0)=1$. (Each gradient multiplies by $\lambda$ once more.) A good method is a polynomial that is small on the whole interval $[m,M]$, although it must be 1 at zero.
+
+The best such polynomials are known: the Chebyshev polynomials. Their largest value on the interval is
+
+$$
+\frac2{q^t+q^{-t}},\qquad q=\frac{\sqrt\kappa+1}{\sqrt\kappa-1}
+$$
+
+For large $t$ that is $2q^{-t}$: exactly the rate of momentum.
+:::
+
+So on quadratics momentum is optimal, up to constants. For general convex functions the heavy ball has no such guarantee, but **Nesterov's method** does: it reaches an error of order $1/t^2$, where gradient descent needs $1/t$. In the limit of small steps it follows the equation $\ddot w+\frac3t\dot w+\nabla\mathscr L(w)=0$: a ball in a fluid that gets thinner with time ([Su, Boyd and Candès, 2015](https://arxiv.org/abs/1503.01243)).
+
+### What does the noise of mini-batches do?
+
+**The idea.** Near the minimum the true gradient vanishes, but the noise doesn't. So SGD never comes to rest. It jitters in a cloud, whose size is set by $\eta/B$.
+
+:::derive[The size of the cloud]
+Along one axis, the mini-batch gradient is $\lambda z+\xi$, where the noise $\xi$ has mean 0 and variance $s^2/B$. One step gives $z'=(1-\eta\lambda)z-\eta\xi$. The noise is independent of $z$, so the variances add up. In the steady state $V=\text{Var}(z)$ doesn't change:
+
+$$
+V=(1-\eta\lambda)^2V+\eta^2\frac{s^2}B
+$$
+
+Solve for $V$:
+
+$$
+V=\frac{\eta\,s^2}{B\lambda(2-\eta\lambda)}\approx\frac\eta B\cdot\frac{s^2}{2\lambda}
+$$
+:::
+
+Three things follow.
+- **Batch size and learning rate go together.** The cloud depends on $\eta/B$. Double both, and it stays the same. That is the theory behind the linear scaling rule. It fails when $\eta\lambda$ is no longer small.
+- **Why we lower $\eta$ at the end.** The cloud shrinks with it. For exact convergence the classic conditions are $\sum_t\eta_t=\infty$ (we can get anywhere) and $\sum_t\eta_t^2<\infty$ (the noise dies out), from [Robbins and Monro (1951)](https://doi.org/10.1214/aoms/1177729586).
+- **When does a bigger batch stop helping?** When the noise is smaller than the gradient itself. The batch size where both are equal can be measured, and it grows during training ([McCandlish and colleagues, 2018](https://arxiv.org/abs/1812.06162)).
+
+Momentum doesn't remove this noise for free. With $\beta=0.9$ each gradient is used ten times in total, so the effective learning rate is $\eta/(1-\beta)$, and the cloud grows accordingly.
+
+```python
+import numpy as np
+m, M = 0.01, 1.0; k = M / m
+b = ((np.sqrt(k) - 1) / (np.sqrt(k) + 1)) ** 2
+eta = 4 / (np.sqrt(M) + np.sqrt(m)) ** 2
+for lam in np.linspace(m, M, 50):                          # every curvature has the same rate
+    r = np.roots([1, -(1 + b - eta * lam), b])
+    assert np.isclose(np.abs(r).max(), np.sqrt(b), atol=1e-6)
+print(round((k - 1) / (k + 1), 3), round(np.sqrt(b), 3))   # 0.98 0.818
+
+rng = np.random.default_rng(0)                             # the cloud of SGD
+eta, lam, s, B = 0.2, 1.0, 1.0, 4
+z = np.zeros(20000)
+for _ in range(200):
+    z = z - eta * (lam * z + rng.normal(0, s / np.sqrt(B), z.shape))
+assert np.isclose(z.var(), eta * s**2 / (B * lam * (2 - eta * lam)), rtol=0.05)
+```
+
+:::answer[Prove it yourself: for which η is momentum stable?]
+Both roots must have a size below 1. For a quadratic $r^2-pr+q$ that holds exactly if $\lvert q\rvert<1$ and $\lvert p\rvert<1+q$. Here $q=\beta<1$, and $\lvert1+\beta-\eta\lambda\rvert<1+\beta$ gives $0<\eta\lambda<2(1+\beta)$. So with $\beta=0.9$ momentum tolerates almost twice the learning rate of plain gradient descent, whose limit is $\eta\lambda<2$.
+:::
 
 ## Common mistakes
 

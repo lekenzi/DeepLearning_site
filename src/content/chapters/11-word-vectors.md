@@ -126,6 +126,20 @@ v_{w'}\leftarrow v_{w'}-\eta\,\hat y_{w'}\,u_c
 $$
 :::
 
+:::slow[one push and pull]
+Three words, and the model gives them the probabilities $\hat y=(0.5,\,0.3,\,0.2)$. The first is the right one.
+
+1. **The right word** is pulled *towards* the context vector $u_c$ with the strength $1-0.5=0.5$.
+2. **The second** is pushed *away* with the strength $0.3$, the third with $0.2$.
+3. **The strengths balance:** $0.5=0.3+0.2$. What one word gains, the others lose.
+
+As the model gets better, say $\hat y_1=0.99$, the pull falls to $0.01$. Words that are already right hardly move.
+
+Now do this for a whole text. Words that appear in similar contexts are pulled towards the same vectors $u_c$. So they end up near each other, although nobody ever compared them directly. That is the whole secret of word vectors.
+
+The cost is in step 2: with 50,000 words, 49,999 vectors must be pushed for each example. All the tricks below are ways of pushing fewer.
+:::
+
 Read it like this. The correct word's vector gets a piece of $u_c$ added, so it turns towards $u_c$. If the prediction is already right, $\hat y_w\approx1$, nothing happens. All other words are pushed away from $u_c$, in proportion to how strongly they were predicted.
 
 Now take two words that share many contexts, such as *cat* and *dog*. Both are pulled towards the same context vectors, so they end up close to each other. The lecture adds, honestly, that this is an intuition and not a proof.
@@ -301,6 +315,141 @@ assert X[h, u] == 0 and cos(W[h], W[u]) > cos(ppmi[h], ppmi[u])
 ```
 
 *Human* and *user* never meet in this text. Still they are similar, and the two-number vectors show it more clearly (0.62) than the full rows (0.31).
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+Why should dot products of vectors know anything about meaning? This part proves what word2vec converges to, when negative sampling gives true probabilities, and why analogies work.
+
+### Word2vec factorises a matrix: the proof
+
+**The idea.** For each pair of words, negative sampling plays tug of war. Real pairs pull the dot product up, random pairs pull it down. Where the forces cancel, the dot product has a value that we can calculate.
+
+Let $\#(w,c)$ be the number of real pairs, $\#(w)$ and $\#(c)$ the counts of the words in pairs, and $\lvert D\rvert$ the number of all pairs. For each real pair, $k$ random context words are drawn from the plain frequencies $\#(c)/\lvert D\rvert$.
+
+:::derive[Levy and Goldberg's result]
+Assume the vectors are long enough that every dot product $x=u_c^\top v_w$ can be chosen freely. The part of the objective that contains this pair is
+
+$$
+\begin{aligned}\ell(x)={}&\#(w,c)\log\sigma(x)\\&+k\,\#(w)\frac{\#(c)}{\lvert D\rvert}\log\sigma(-x)\end{aligned}
+$$
+
+Write $A=\#(w,c)$ and $B=k\,\#(w)\#(c)/\lvert D\rvert$. Since $\frac d{dx}\log\sigma(x)=\sigma(-x)$ and $\frac d{dx}\log\sigma(-x)=-\sigma(x)$, the maximum is at
+
+$$
+A\,\sigma(-x)=B\,\sigma(x)\quad\Rightarrow\quad e^x=\frac{\sigma(x)}{\sigma(-x)}=\frac AB
+$$
+
+Take the logarithm:
+
+$$
+\begin{aligned}u_c^\top v_w&=\log\frac{\#(w,c)\,\lvert D\rvert}{\#(w)\,\#(c)}-\log k\\&=\text{PMI}(w,c)-\log k\quad\blacksquare\end{aligned}
+$$
+:::
+
+With short vectors the equation can't hold for all pairs. Then the objective decides where to be exact. Pairs with large counts pull hardest, so frequent pairs are fitted better. The SVD, in contrast, treats every entry of the matrix the same. That is the real difference between the two.
+
+::viz{name=d11-sgns}
+
+### Negative sampling isn't quite a language model
+
+It has a sister with a stronger guarantee: **noise-contrastive estimation**, or NCE ([Gutmann and Hyvärinen, 2010](https://proceedings.mlr.press/v9/gutmann10a.html)).
+
+:::derive[Learn a density by playing "real or fake?"]
+Mix one true word $w\sim p(w\mid c)$ with $k$ words from a known noise distribution $q$. By Bayes' rule the probability that a given $w$ is the real one is
+
+$$
+\begin{aligned}P(\text{real}\mid w,c)&=\frac{p(w\mid c)}{p(w\mid c)+k\,q(w)}\\&=\sigma\Big(\log\frac{p(w\mid c)}{k\,q(w)}\Big)\end{aligned}
+$$
+
+So train a classifier of the form $\sigma\big(s(w,c)-\log(k\,q(w))\big)$. The best one has
+
+$$
+s(w,c)=\log p(w\mid c)
+$$
+
+This is already normalised, although nobody ever computed the denominator.
+:::
+
+Negative sampling leaves out the correction $\log(kq(w))$. So its score isn't $\log p$, but the PMI shifted by $\log k$. For good vectors that is no loss. For a language model that must give probabilities, use NCE. The trick of learning a density by classification returns with full force in the GANs of chapter 25.
+
+### Contrast and information
+
+Modern contrastive learning uses a softmax over one correct partner and $K-1$ random ones. Its loss is called **InfoNCE** ([van den Oord and colleagues, 2018](https://arxiv.org/abs/1807.03748)):
+
+$$
+\mathscr L_K=-\mathbb E\Big[\log\frac{e^{s(x,y)}}{\sum_{j=1}^Ke^{s(x,y_j)}}\Big]
+$$
+
+The best score is the PMI, $s=\log\frac{p(y\mid x)}{p(y)}$ plus any function of $x$. And the loss is tied to the **mutual information**, the average PMI:
+
+$$
+I(X;Y)\ge\log K-\mathscr L_K
+$$
+
+Since $\mathscr L_K\ge0$, the right side can never exceed $\log K$. To prove 10 nats of common information, you need at least $e^{10}\approx22{,}000$ candidates. That is one reason why such methods want large batches.
+
+### Why do analogies become parallelograms?
+
+**The idea.** What do *king* : *man* and *queen* : *woman* have in common? For nearly every context word $c$, the *ratio* of its probabilities is the same: "crown" is far more likely near *king* than near *man*, and by the same factor more likely near *queen* than near *woman*.
+
+:::derive[From equal ratios to equal differences]
+Write the claim as
+
+$$
+\frac{p(c\mid\text{king})}{p(c\mid\text{man})}\approx\frac{p(c\mid\text{queen})}{p(c\mid\text{woman})}\quad\text{for all }c
+$$
+
+Divide the numerator and denominator of each side by $p(c)$ and take logarithms. Then for every $c$
+
+$$
+\begin{aligned}&\text{PMI}(\text{king},c)-\text{PMI}(\text{man},c)\\&\approx\text{PMI}(\text{queen},c)-\text{PMI}(\text{woman},c)\end{aligned}
+$$
+
+If $u_c^\top v_w=\text{PMI}(w,c)+$ const, this says
+
+$$
+u_c^\top(v_{\text{king}}-v_{\text{man}}-v_{\text{queen}}+v_{\text{woman}})\approx0
+$$
+
+for all $c$. The context vectors point in all directions of the space, so the bracket itself must be about 0:
+
+$$
+v_{\text{king}}-v_{\text{man}}+v_{\text{woman}}\approx v_{\text{queen}}
+$$
+:::
+
+So analogies work exactly as far as these ratios agree. The logarithm turns ratios into differences. That is why raw counts don't have this property, but PMI, word2vec and GloVe do. For a model of text in which such a structure arises by itself, see [Arora and colleagues (2015)](https://arxiv.org/abs/1502.03520). A practical warning: most tests forbid the three input words as answers. Without this rule, the nearest vector is often one of them.
+
+### Which power of the singular values?
+
+After the SVD $X\approx U_k\Sigma_kV_k^\top$ we chose $U_k\Sigma_k$ as word vectors, which keeps the dot products of the rows. But word2vec treats words and contexts alike, which corresponds to $U_k\Sigma_k^{1/2}$ and $V_k\Sigma_k^{1/2}$. In the experiments of [Levy and colleagues (2015)](https://aclanthology.org/Q15-1016/), the exponents $\frac12$ and even $0$ worked better on similarity tasks than the "correct" $1$. A smaller exponent gives the weaker directions more say. The best reconstruction of a matrix and the best vectors for a task aren't the same goal.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+A = rng.integers(1, 40, size=(5, 5)).astype(float); D, k = A.sum(), 3
+B = k * np.outer(A.sum(1), A.sum(0)) / D
+sig = lambda x: 1 / (1 + np.exp(-x))
+V, U = rng.normal(size=(5, 5)) * 0.3, rng.normal(size=(5, 5)) * 0.3     # as long as needed
+for _ in range(60000):
+    X = V @ U.T; G = (A * sig(-X) - B * sig(X)) / D
+    V, U = V + 1.0 * G @ U, U + 1.0 * G.T @ V
+pmi = np.log(A * D / np.outer(A.sum(1), A.sum(0)))
+assert np.allclose(V @ U.T, pmi - np.log(k), atol=0.02)    # Levy and Goldberg
+
+p, q = rng.dirichlet(np.ones(6)), rng.dirichlet(np.ones(6))               # NCE gives log p, normalised
+s = np.zeros(6)
+for _ in range(100000): s += 0.5 * (p * sig(-(s - np.log(k * q))) - k * q * sig(s - np.log(k * q)))
+assert np.allclose(np.exp(s), p, atol=1e-3) and np.isclose(np.exp(s).sum(), 1, atol=1e-3)
+```
+
+:::answer[Prove it yourself: what does the exponent ¾ in the sampling change?]
+Replace $\#(c)/\lvert D\rvert$ by $P_\alpha(c)=\#(c)^\alpha/\sum_{c'}\#(c')^\alpha$ in the derivation. Only $B$ changes, and the result is $\log\frac{p(c\mid w)}{P_\alpha(c)}-\log k$. For rare words, $P_{3/4}(c)$ is larger than their frequency, so their PMI becomes smaller. This corrects a well-known weakness of the PMI: it overrates rare words, because a single chance meeting already gives a huge value.
+:::
 
 ## Common mistakes
 

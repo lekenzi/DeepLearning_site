@@ -142,6 +142,23 @@ A phone or a drone has little memory and power, and it needs its answer at once.
 - **Factorising:** replace a weight matrix by a product of smaller ones, for example with the SVD (chapter 7).
 - **Distillation:** train a small network to [imitate the outputs of a large one](https://arxiv.org/abs/1503.02531).
 
+:::slow[where does an error come from?]
+Each wave in this history fixed a different part of the same sum. It is worth learning the parts now, because every later chapter works on one of them.
+
+1. **Some error can't be avoided.** Two identical blurry photos may have different labels. Call this the *noise*.
+2. **The model may be too simple.** Even with the best weights it can't draw the right boundary. This is the *approximation error*. A single perceptron on XOR has a large one.
+3. **There may be too little data.** The best weights for the training set aren't the best for the world. This is the *estimation error*.
+4. **Training may stop in a poor place.** The weights we find aren't the best for the training set. This is the *optimisation error*.
+
+Together:
+
+$$
+\begin{aligned}\text{error}={}&\text{noise}+\text{approximation}\\&+\text{estimation}+\text{optimisation}\end{aligned}
+$$
+
+Now read the history again. Hidden layers reduced the second part. ImageNet reduced the third. ReLU, better starting weights and Adam reduced the fourth. When a network disappoints you, first ask *which* part is large. More data doesn't help a model that is too simple.
+:::
+
 ## A worked example: how big is big?
 
 :::example[Comparing two networks]
@@ -152,6 +169,131 @@ AlexNet (2012) had about 60 million parameters. GPT-3 (2020) had 175 billion.
 - Storing GPT-3 with 2 bytes per parameter takes $350$ GB. AlexNet needs $0.12$ GB.
 
 These are two hand-picked models with different jobs, so treat the doubling time as a rough picture and not as a law.
+:::
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+Three ideas from this history deserve a proper look, because they return all through the course: memory as falling energy, the value of depth, and the value of scale.
+
+### A network that remembers by rolling downhill
+
+**The idea.** A Hopfield network stores patterns as valleys in a landscape. Give it a damaged pattern, and it rolls into the nearest valley. The proof that it always comes to rest is short, and it is the ancestor of the energy functions in chapters 20 to 22.
+
+There are $N$ units with values $s_i\in\{-1,+1\}$. To store the patterns $\xi^1,\dots,\xi^P$, set
+
+$$
+w_{ij}=\frac1N\sum_{\mu=1}^P\xi_i^\mu\xi_j^\mu,\qquad w_{ii}=0
+$$
+
+Two units that agree in most patterns get a positive weight. Pick one unit at a time and set $s_i\leftarrow\text{sign}(h_i)$ with $h_i=\sum_jw_{ij}s_j$.
+
+:::formula[Energy of a Hopfield network]
+$$
+E(s)=-\frac12\sum_{i,j}w_{ij}s_is_j
+$$
+:::
+
+:::derive[The energy never rises]
+Change only $s_i$ to $s_i'$. The terms of $E$ that contain $s_i$ are $-s_ih_i$. (The $\frac12$ disappears, because each pair occurs twice and $w_{ij}=w_{ji}$.) So
+
+$$
+\Delta E=-(s_i'-s_i)\,h_i
+$$
+
+If the unit doesn't flip, $\Delta E=0$. If it flips, then $s_i'$ has the sign of $h_i$ and $s_i=-s_i'$, so
+
+$$
+\Delta E=-2s_i'h_i=-2\lvert h_i\rvert\le0
+$$
+
+There are only $2^N$ states, and each flip with $h_i\ne0$ lowers the energy. So the flipping must stop. (Two conditions matter. The weights must be **symmetric**, and the units must change **one at a time**. If all change together, the network can jump back and forth between two states for ever.)
+:::
+
+::viz{name=d1-hopfield}
+
+**How many patterns fit?** Put the network in the stored pattern $\xi^1$ and look at one unit:
+
+$$
+\xi_i^1h_i\approx\underbrace{1}_{\text{signal}}+\underbrace{\frac1N\sum_{\mu>1}\sum_j\xi_i^1\xi_i^\mu\xi_j^\mu\xi_j^1}_{\text{crosstalk}}
+$$
+
+For random patterns the crosstalk is a sum of about $NP$ random signs, divided by $N$. Its variance is about $P/N$. The unit is wrong if the crosstalk is below $-1$, which has probability $\Phi\big(-\sqrt{N/P}\big)$. For $P=0.138N$ that is only 0.4% of the units. But each wrong unit adds noise for the others, and beyond a load of about $0.138N$ the errors grow like an avalanche and memory breaks down ([Amit and colleagues, 1985](https://doi.org/10.1103/PhysRevLett.55.1530)).
+
+**The link to today.** Use continuous states and a sharper energy, and the capacity grows exponentially. The update rule becomes $\xi\leftarrow X\,\text{softmax}(\beta X^\top\xi)$, where the columns of $X$ are the stored patterns. That is the attention of chapter 18, with the patterns as keys and values ([Ramsauer and colleagues, 2020](https://arxiv.org/abs/2008.02217)). A memory from 1982 and the transformer are the same kind of machine.
+
+### What does depth buy?
+
+**The idea.** One wide layer can represent any function. But a deep network can *fold* its input again and again, and each fold doubles the detail. A wide one has to pay for every detail separately.
+
+:::derive[A function that is cheap for deep networks and expensive for shallow ones]
+Two ReLU units make a tent on $[0,1]$:
+
+$$
+g(x)=2\,\text{ReLU}(x)-4\,\text{ReLU}\big(x-\tfrac12\big)
+$$
+
+It climbs from 0 to 1 and falls back to 0. Now apply it to its own output, $k$ times. Each time, every rising or falling piece again passes through the whole range from 0 to 1, so it becomes a full tent. The number of straight pieces doubles: $g^{(k)}$ is a sawtooth with $2^k$ pieces. The network has $k$ layers with 2 units each, so $2k$ units.
+
+Now a network with **one** hidden layer of $m$ ReLU units and one input. Its output is a sum of $m$ functions with one kink each. So it has at most $m$ kinks and $m+1$ pieces. To draw $2^k$ pieces it needs
+
+$$
+m\ge2^k-1
+$$
+:::
+
+For $k=10$ that is 20 units against 1,023. For $k=30$ it is 60 against a billion. [Telgarsky (2016)](https://arxiv.org/abs/1602.04485) turned this into a general theorem. It says that *some* functions need depth. Whether faces and sentences are such functions is an empirical question, and the results since 2012 suggest that they are.
+
+### What does scale buy?
+
+**The idea.** Around 2020 people noticed that the loss of language models falls along a smooth curve as they grow. If the curve is known, you can plan the best use of a computing budget before training.
+
+[Kaplan and colleagues (2020)](https://arxiv.org/abs/2001.08361) found **power laws**: the part of the loss that can still be removed behaves like $N^{-\alpha}$ in the number of parameters $N$, and similarly in the number of training words $D$. On a plot with two logarithmic axes that is a straight line. A small exponent means that every further halving is far more expensive than the last.
+
+:::derive[How should a budget be divided?]
+Training needs about 6 operations per parameter and word: 2 on the way forward (one multiplication, one addition) and twice as many on the way back (chapter 4). So the budget is
+
+$$
+C\approx6ND
+$$
+
+[Hoffmann and colleagues (2022)](https://arxiv.org/abs/2203.15556) measured that the best models have about 20 training words (tokens) per parameter, $D\approx20N$. Insert it:
+
+$$
+C\approx120N^2\quad\Rightarrow\quad N\approx\sqrt{C/120}
+$$
+:::
+
+**Check it on GPT-3.** It had 175 billion parameters and was trained on 300 billion tokens, so $C\approx3.15\times10^{23}$. The rule says: with this budget, use about 51 billion parameters and 1 trillion tokens. By this measure GPT-3 was too large and trained too briefly. The rule is a fit to experiments and not a law of nature. It also ignores the cost of *using* the model, which favours smaller ones.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+N, P = 200, 10
+xi = rng.choice([-1, 1], size=(P, N))
+W = xi.T @ xi / N; np.fill_diagonal(W, 0)
+s = xi[0] * np.where(rng.random(N) < 0.2, -1, 1)          # 20% of the units are wrong
+energy = [-0.5 * s @ W @ s]
+for _ in range(5):
+    for i in rng.permutation(N):
+        s[i] = 1 if W[i] @ s >= 0 else -1
+        energy.append(-0.5 * s @ W @ s)
+assert np.all(np.diff(energy) <= 1e-9)                    # it only goes down
+assert np.mean(s == xi[0]) > 0.98                         # and the pattern is back
+
+relu = lambda x: np.maximum(0, x)
+x = np.linspace(0, 1, 2**12 + 1); y = x
+for _ in range(5):
+    y = 2 * relu(y) - 4 * relu(y - 0.5)
+slope = np.sign(np.diff(y))
+assert np.sum(slope[1:] != slope[:-1]) + 1 == 2**5        # 32 pieces from 10 units
+```
+
+:::answer[Prove it yourself: can a Hopfield network store a pattern without also storing its opposite?]
+No. $E(-s)=E(s)$, because both signs in $s_is_j$ change. So if $\xi$ is a valley, $-\xi$ is an equally deep one. Mixtures of three patterns are often valleys too, and are called spurious states.
 :::
 
 ## Common mistakes

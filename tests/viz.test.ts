@@ -5,7 +5,7 @@ import { registerHooks } from 'node:module';
 registerHooks({ resolve: (s, c, n) => (/^\.{1,2}\//.test(s) && !s.endsWith('.ts') ? n(s + '.ts', c) : n(s, c)) });
 const dir = new URL('../src/viz/', import.meta.url), names = new Set<string>();
 const { defaults } = await import('../src/viz/kit.ts');
-for (const file of readdirSync(dir).filter((x) => /^(ch|f\d)/.test(x))) {
+for (const file of readdirSync(dir).filter((x) => /^(ch|f\d|d[abc]\.)/.test(x))) {
   const pack = (await import(new URL(file, dir).href)).default;
   for (const [name, z] of Object.entries<any>(pack)) {
     names.add(name);

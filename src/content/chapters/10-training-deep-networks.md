@@ -159,6 +159,18 @@ $$
 To avoid both shrinking and exploding, we need $n\,\text{Var}(w)=1$. Draw $z$ from a standard normal distribution and use $w=z/\sqrt n$. Then $\text{Var}(w)=1/n$.
 :::
 
+:::slow[a signal through five layers]
+A neuron adds up $n=100$ products. How large is the sum if each input has a typical size of 1?
+
+1. **Weights of size 1.** One hundred random terms of size 1 partly cancel. The sum isn't about 100, but about $\sqrt{100}=10$. After five layers: $10^5$.
+2. **Weights of size 0.01.** The sum has the size $0.01\times10=0.1$. After five layers: $10^{-5}$.
+3. **Weights of size $\frac1{\sqrt{100}}=0.1$.** The sum has the size $0.1\times10=1$. After five layers: still 1.
+
+The key is step 1: random terms add up like a *random walk*. Their variances add, not their sizes. That is where the square root in $\frac1{\sqrt n}$ comes from.
+
+With ReLU, half of the terms are zero, so the sum of squares is halved. To make up for it, the variance has to be doubled: $\frac2n$, which is He's rule.
+:::
+
 **ReLU needs a factor of 2.** It sets half of the values to 0. For a symmetric $a$ with mean 0, this halves the mean square: $\mathbb E[\text{ReLU}(a)^2]=\frac12\text{Var}(a)$. So the next layer has only half the variance, unless we double the variance of the weights.
 
 :::formula[Two starting rules]
@@ -264,6 +276,143 @@ a = np.array([[4.0], [7], [5], [9], [6]])
 y = batch_norm(a, 1.5, 0.5)
 assert np.allclose(y.ravel(), [-1.42, 1.20, -0.55, 2.94, 0.33], atol=0.01)
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+In a very wide network with random weights, the average of many random numbers is no longer random. So we can calculate exactly what happens to a signal in layer 50, before any training. The result explains which networks can be trained at all.
+
+### Following the signal through a random network
+
+**The idea.** Each unit adds up very many independent terms. By the central limit theorem its input is normally distributed. A normal distribution with mean 0 is described by a single number, its variance. So the whole layer becomes one number $q$, and the network becomes a simple map from $q$ to the next $q$.
+
+Let $a^l=W^l\phi(a^{l-1})+b^l$, with weights of variance $\sigma_w^2/n$ and biases of variance $\sigma_b^2$. Let $Z$ be standard normal.
+
+:::formula[Length of the signal from layer to layer]
+$$
+q^{l}=\sigma_w^2\,\mathbb E\Big[\phi\big(\sqrt{q^{l-1}}\,Z\big)^2\Big]+\sigma_b^2
+$$
+:::
+
+For ReLU, $\mathbb E[\phi^2]=q/2$. With $\sigma_w^2=2$ and no bias, $q$ stays constant: He's rule. For tanh the map has a fixed point $q^*$, and $q$ gets there within a few layers.
+
+So for tanh the *size* isn't the problem. Something else is.
+
+### Do two different inputs stay different?
+
+Send two inputs through the same network and follow their correlation $c$. If it goes to 1, the network forgets what it saw: all inputs look alike. If it falls although the inputs were nearly equal, tiny differences explode.
+
+:::derive[One number decides]
+$c=1$ is always a fixed point, because equal inputs stay equal. Is it stable? The slope of the map from $c^{l-1}$ to $c^l$ at $c=1$ is
+
+$$
+\chi=\sigma_w^2\,\mathbb E\Big[\phi'\big(\sqrt{q^*}\,Z\big)^2\Big]
+$$
+
+A small difference is multiplied by $\chi$ in every layer.
+
+**The same number rules the way back.** The gradient obeys $\delta^{l-1}=\phi'(a^{l-1})\odot(W^l)^\top\delta^l$. Treat $W$ on the way back as independent of the way forward (an approximation that is exact for infinite width). Then the mean square of $\delta$ is multiplied by $\sigma_w^2\mathbb E[\phi'^2]=\chi$ as well.
+:::
+
+:::key[Three phases]
+- $\chi<1$, **order**: all inputs become alike, and gradients vanish.
+- $\chi>1$, **chaos**: nearby inputs are torn apart, and gradients explode.
+- $\chi=1$, the **edge of chaos**: signals and gradients can travel far.
+:::
+
+The distance at which a difference has faded to about a third is $\xi=1/\lvert\ln\chi\rvert$ layers. [Schoenholz and colleagues (2016)](https://arxiv.org/abs/1611.01232) confirmed it: networks are trainable up to a depth of a few times $\xi$, and only at the edge as deep as you like. The theory began with [Poole and colleagues (2016)](https://arxiv.org/abs/1606.05340).
+
+::viz{name=d10-chaos}
+
+For ReLU, $\phi'^2$ is 1 half of the time, so $\chi=\sigma_w^2/2$. He's rule is exactly the edge. Even there, the inputs slowly become alike, only not exponentially: $1-c$ falls like $1/l^2$. A plain ReLU network with thousands of layers still loses its input. Shortcuts repair this.
+
+### The right average isn't enough
+
+$\chi=1$ keeps the gradient constant *on average*. But averages hide a lot. The product of $L$ random matrices stretches a few directions strongly and crushes most others.
+
+For $L$ linear layers of large width with $\sigma_w^2=1$, the largest squared singular value of the product tends to
+
+$$
+\frac{(L+1)^{L+1}}{L^L}\approx e\,(L+1)
+$$
+
+although the mean of all squared singular values is 1. For $L=10$ it is 28.5. So most of the other directions must be almost dead.
+
+:::derive[A start without this problem]
+Choose every $W$ as a random **orthogonal** matrix. Then $\lVert Wx\rVert=\lVert x\rVert$ for every $x$, and a product of orthogonal matrices is orthogonal. All singular values are exactly 1, at any depth. This property is called **dynamical isometry**.
+:::
+
+With tanh, starting weights just below the edge and orthogonal matrices, the slopes stay close to 1 and most of the property survives. [Xiao and colleagues (2018)](https://arxiv.org/abs/1806.05393) trained a plain convolutional network with 10,000 layers in this way, without shortcuts and without batch norm. For ReLU it doesn't work: half of the signal is cut off, whatever the matrix does.
+
+### What batch norm does to the learning rate
+
+**The idea.** After batch norm, the length of the weight vector doesn't matter any more. Only its direction does. That changes what learning rate and weight decay mean.
+
+:::derive[An automatic learning rate]
+Batch norm divides by the standard deviation, so $\mathscr L(cw)=\mathscr L(w)$ for every $c>0$.
+
+**1.** Differentiate with respect to $c$ at $c=1$: $w^\top\nabla\mathscr L(w)=0$. The gradient is perpendicular to $w$.
+
+**2.** Differentiate with respect to $w$: $\nabla\mathscr L(cw)=\frac1c\nabla\mathscr L(w)$. Longer weights get smaller gradients.
+
+**3.** By Pythagoras each step makes $w$ longer: $\lVert w_{t+1}\rVert^2=\lVert w_t\rVert^2+\eta^2\lVert\nabla\mathscr L\rVert^2$. The *direction* moves by about $\frac{\eta\lVert\nabla\mathscr L\rVert}{\lVert w\rVert}$, which is proportional to $\frac\eta{\lVert w\rVert^2}$.
+
+So the effective learning rate is $\eta/\lVert w\rVert^2$, and it falls by itself. If the steps are too large, $w$ grows and the steps shrink. That is one reason why networks with batch norm tolerate high learning rates.
+:::
+
+**And weight decay?** It can't make the function simpler, because the length doesn't matter. Instead it stops the growth of $w$. In balance, shrinking and growing cancel. With $\tilde g$ for the gradient at length 1 and decay $\lambda$: $2\eta\lambda\lVert w\rVert^2=\eta^2\tilde g^2/\lVert w\rVert^2$. Then the direction turns by about $\sqrt{2\eta\lambda}$ per step ([van Laarhoven, 2017](https://arxiv.org/abs/1706.05350)). So with batch norm, **weight decay is a control knob for the learning rate**.
+
+### Very wide networks learn like linear models
+
+**The idea.** In an extremely wide network each weight only has to move a tiny bit to change the output. So the network stays close to its start, and there it can be replaced by its linear approximation.
+
+:::derive[The neural tangent kernel]
+Follow the gradient of $\frac12\sum_i(f_i-y_i)^2$ in continuous time, where $f_i=f(x_i;\theta)$. By the chain rule
+
+$$
+\dot f_i=\nabla_\theta f_i^\top\dot\theta=-\sum_j\underbrace{\nabla_\theta f_i^\top\nabla_\theta f_j}_{\Theta_{ij}}(f_j-y_j)
+$$
+
+$\Theta$ is the **neural tangent kernel**. In general it changes during training. [Jacot and colleagues (2018)](https://arxiv.org/abs/1806.07572) showed that for infinite width (and a suitable scaling of the weights) it stays constant. Then this is a linear equation, with the solution
+
+$$
+f(t)-y=e^{-\Theta t}\,(f(0)-y)
+$$
+:::
+
+Each eigenvector of $\Theta$ is learnt at its own speed, given by its eigenvalue. If all eigenvalues are positive, the training loss goes to zero: a proof that gradient descent succeeds although the problem isn't convex. The catch: a network that stays near its start **learns no new features**. Real networks do, and that is probably why they are better than this theory. It is a clear limiting case, not a description of ResNet.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+z, w8 = np.polynomial.hermite_e.hermegauss(61); w8 = w8 / w8.sum()      # averages over a normal Z
+def chi(sw, sb):
+    q = 1.0
+    for _ in range(500): q = sw**2 * (w8 @ np.tanh(np.sqrt(q) * z)**2) + sb**2
+    return q, sw**2 * (w8 @ (1 - np.tanh(np.sqrt(q) * z)**2)**2)
+q, x = chi(1.5, 0.3)
+n = 1500; h = rng.normal(size=n); grow = []                # compare with a real random network
+for l in range(12):
+    a = 1.5 / np.sqrt(n) * rng.normal(size=(n, n)) @ np.tanh(h) + 0.3 * rng.normal(size=n)
+    h = a
+print(round(q, 2), round(np.mean(h**2), 2), "chi", round(x, 2))
+assert np.isclose(np.mean(h**2), q, rtol=0.15) and x > 1 and chi(0.9, 0.3)[1] < 1
+
+L, n = 5, 400                                              # product of random matrices
+P, O = np.eye(n), np.eye(n)
+for _ in range(L):
+    P = rng.normal(size=(n, n)) / np.sqrt(n) @ P; O = np.linalg.qr(rng.normal(size=(n, n)))[0] @ O
+top = np.linalg.norm(P, 2)**2
+print(round(top, 1), round((L + 1)**(L + 1) / L**L, 1))    # both near 15
+assert np.isclose(top, (L + 1)**(L + 1) / L**L, rtol=0.12) and np.isclose(np.linalg.norm(O, 2), 1)
+```
+
+:::answer[Prove it yourself: why do residual blocks need small starting weights?]
+In $h_{l+1}=h_l+F(h_l)$ with independent random weights that preserve the variance, both parts have the same variance and are uncorrelated. So the variance doubles in every block, and after 50 blocks it is $2^{50}$. Multiply $F$ by $\frac1{\sqrt L}$: then the factor per block is $1+\frac1L$, and in total $(1+\frac1L)^L<e$. Batch norm at the end of each $F$ has a similar effect, because it keeps the added part at a constant size while the sum grows: the $l$-th block then adds only a share of about $\frac1l$.
+:::
 
 ## Common mistakes
 

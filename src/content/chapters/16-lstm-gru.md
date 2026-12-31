@@ -149,6 +149,22 @@ $$
 $$
 :::
 
+:::slow[multiply by 0.5, or by 0.95?]
+Compare how much of a gradient is left after going back many steps.
+
+| Steps back | Plain RNN, factor 0.5 | LSTM, $f=0.95$ | LSTM, $f=0.99$ |
+|---|---|---|---|
+| 10 | 0.001 | 0.60 | 0.90 |
+| 50 | $10^{-15}$ | 0.08 | 0.61 |
+| 100 | $10^{-30}$ | 0.006 | 0.37 |
+
+1. **Both columns are products.** The LSTM hasn't abolished the product. It has changed the factor.
+2. **Where does the factor come from?** In a plain RNN it is $\sigma'(a)\cdot w$. The slope of the sigmoid is at most $0.25$, so it is almost always small. In the LSTM it is the *output* of a sigmoid, which can be as close to 1 as you like.
+3. **Who chooses it?** The network does, anew at each step and for each unit. For "the plot was great, but …" it can hold one unit at $0.99$ and clear another.
+
+If $f=0.5$, the gradient vanishes just as in an RNN. But then the state has been forgotten too. The gradient fades *exactly* as fast as the memory, and that is fair: what has no influence on the output deserves no gradient.
+:::
+
 :::key
 On this path there is **no weight matrix and no activation slope** between the time steps, only forget gates. If they are close to 1, the gradient passes through almost unchanged. If the gate was closed, the gradient vanishes too, and rightly: $s_k$ had no influence, so it isn't to blame.
 :::
@@ -222,6 +238,149 @@ print(np.diag(J).round(3), keep.round(3))       # full gradient, and the forget-
 assert np.linalg.norm(J, 2) > 0.1               # still alive after 20 steps
 assert W.size + U.size + b.size == 4 * (d * d + d * n + d)
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+Why do gates have exactly this form? One can *derive* them. The key is to read a gate as a clock.
+
+### A forget gate is a time constant
+
+**The idea.** A leaky bucket loses a fixed share of its water per minute. The share tells you how long it remembers a pour.
+
+With a constant gate $f$, what was written $k$ steps ago is still there with the share $f^k$. Write $f=e^{-1/\tau}$. Then $f^k=e^{-k/\tau}$: after $\tau$ steps, about 37% are left.
+
+$$
+\tau=-\frac1{\ln f}\approx\frac1{1-f}
+$$
+
+| $f$ | $\tau$ in steps |
+|---|---|
+| 0.5 | 1.4 |
+| 0.9 | 9.5 |
+| 0.99 | 99.5 |
+| 0.999 | 999.5 |
+
+To remember 100 steps, the gate must be at 0.99. In terms of the sigmoid that is a bias of $\ln99\approx4.6$, not 1.
+
+### Gates from one demand: time may be stretched
+
+**The idea.** Somebody speaks slowly, somebody else quickly. A good model should handle both without new weights. Ask for this, and gates appear by themselves ([Tallec and Ollivier, 2018](https://arxiv.org/abs/1804.11188)).
+
+:::derive[From a stretched clock to a GRU]
+Start with a simple leaky network in continuous time:
+
+$$
+\frac{ds}{dt}=\tanh(Wh+Ux+b)-s
+$$
+
+Now let the input run on another clock $c(t)$, sometimes fast, sometimes slow. If the network is to do the same thing on the new clock, the chain rule gives
+
+$$
+\frac{ds}{dt}=\frac{dc}{dt}\,\big(\tanh(Wh+Ux+b)-s\big)
+$$
+
+Go back to discrete steps of length 1, and write $i_t=\frac{dc}{dt}$ for the speed of the clock:
+
+$$
+s_t=(1-i_t)\,s_{t-1}+i_t\,\tanh(Wh_{t-1}+Ux_t+b)
+$$
+
+We don't know the speed of the clock. So let the network estimate it from what it sees: $i_t=\sigma(W_ih_{t-1}+U_ix_t+b_i)$. That is the GRU, without its reset gate. $\blacksquare$
+:::
+
+So $i_t$ is the network's guess of *how much time has passed for this unit*. Nothing happens: the clock stands still, $i_t=0$, and the state is kept. Something important: the clock jumps. The LSTM loosens the coupling by using $f_t$ and $i_t$ independently.
+
+:::key[A start that follows from it]
+If the task has dependencies of up to $T_{\max}$ steps, the units should start with time constants spread between 1 and $T_{\max}$. Since $\sigma(b)=1-\frac1\tau$ gives $b=\ln(\tau-1)$, choose
+
+$$
+\begin{aligned}&b_f=\ln(u),\\& u\text{ random between }1\text{ and }T_{\max}-1,\\& b_i=-b_f\end{aligned}
+$$
+
+This is called **chrono initialisation**. The advice "start $b_f$ at 1" is the special case for $\tau\approx3.7$.
+:::
+
+### Many clocks together forget slowly
+
+One unit forgets exponentially. What about a layer in which every unit has its own $\tau$?
+
+:::derive[A sum of exponentials that is almost a straight line]
+Spread $\tau$ evenly on a *logarithmic* scale from 1 to $T$. The average share kept after $k$ steps is
+
+$$
+\begin{aligned}K(k)&=\frac1{\ln T}\int_1^Te^{-k/\tau}\,\frac{d\tau}\tau\\&\approx1-\frac{\ln k}{\ln T}\end{aligned}
+$$
+
+because $e^{-k/\tau}$ is roughly 0 for $\tau<k$ and roughly 1 for $\tau>k$. So $K$ is about the share of units whose clock is slower than $k$.
+:::
+
+For $T=1000$ and $k=100$ this rough formula gives 33%. The exact integral gives 26%. A single unit with $\tau=10$ keeps $e^{-10}=0.005\%$. **Diversity of time scales turns exponential forgetting into very slow forgetting.** The state space models of chapter 15 choose their $\Lambda$ on the same principle.
+
+::viz{name=d16-clocks}
+
+### The complete gradient, not only the good path
+
+The state of an LSTM is really the pair $(s_t,h_t)$. One step has the Jacobian
+
+$$
+\begin{aligned}\frac{\partial(s_t,h_t)}{\partial(s_{t-1},h_{t-1})}&=\begin{bmatrix}F&A\\GF&GA+B\end{bmatrix}\\[4pt]F&=\text{diag}(f_t)\\G&=\text{diag}\big(o_t\odot\tanh'(s_t)\big)\end{aligned}
+$$
+
+$A=\frac{\partial s_t}{\partial h_{t-1}}$ collects the influence through all gates and the candidate, and $B$ the influence of $h_{t-1}$ on the output gate. Now everything can be seen at once:
+
+- If $A\approx0$ (small weights), the block is triangular. Its eigenvalues are the $f$'s and those of $B$. Along $s$, the gradient survives as long as $f\approx1$.
+- In general $A\ne0$. The feedback $s\to h\to s$ goes through $AGF$. With large weights it can have eigenvalues above 1. That is the exploding path of the text above.
+
+So the LSTM doesn't guarantee stable gradients. It guarantees that the *easy default*, small weights and open gates, is stable.
+
+### What can an LSTM compute that a GRU can't?
+
+**The idea.** Counting needs a memory without an upper limit.
+
+With $f=1$, $i=1$ and a candidate of about $\pm1$, the cell state goes up and down by 1: a counter. So an LSTM can check whether a string has the form $a^nb^n$: count up at every $a$, down at every $b$, and compare with 0. The state of a GRU is an average of values between $-1$ and $1$. It never leaves this interval. In theory it could count in ever smaller steps, but it would soon need more digits than a number has. [Weiss and colleagues (2018)](https://arxiv.org/abs/1805.04908) trained both on such languages. The LSTM learnt to count, and worked on much longer strings than in training. The GRU didn't.
+
+### The same idea, turned by 90 degrees
+
+Replace "time step" by "layer", and the coupled gate gives
+
+$$
+h_{l+1}=(1-T_l)\odot h_l+T_l\odot F(h_l)
+$$
+
+a **highway network** ([Srivastava and colleagues, 2015](https://arxiv.org/abs/1505.00387)). Take away the gates and simply add, $h_{l+1}=h_l+F(h_l)$, and you have the ResNet of chapter 12. The cure for forgetting over time and the cure for vanishing over depth are the same cure: *change the state by adding, not by replacing*.
+
+```python
+import numpy as np
+sig = lambda a: 1 / (1 + np.exp(-a))
+assert np.isclose(-1 / np.log(0.99), 99.5, atol=0.01) and np.isclose(sig(np.log(99)), 0.99)
+
+T, rng = 1000, np.random.default_rng(0)                    # many clocks
+tau = np.exp(rng.uniform(0, np.log(T), 200000))
+for k in (10, 100):
+    print(k, np.exp(-k / tau).mean().round(3), round(1 - np.log(k) / np.log(T), 3))
+assert abs(np.exp(-100 / tau).mean() - 0.264) < 0.005
+
+# an LSTM cell, weights set by hand, that recognises a^n b^n for any n
+def balanced(word):
+    s = 0.0
+    for ch in word:
+        f, i, cand = 1.0, 1.0, np.tanh(20.0 if ch == "a" else -20.0)
+        s = f * s + i * cand
+    return abs(s) < 0.5
+assert balanced("a" * 500 + "b" * 500) and not balanced("a" * 500 + "b" * 499)
+
+s, u = 0.0, 0.05                                           # a GRU stays inside [-1, 1]
+for _ in range(1000): s = (1 - u) * s + u * 1.0
+assert s <= 1
+```
+
+:::answer[Prove it yourself: why do people start the forget bias high, but not the input bias?]
+The gradient along the cell path is a product of forget gates, so a closed gate at the start would block learning over long distances from the first step, and nothing would tell the network to open it. A closed *input* gate also blocks something, but only the writing at one place, a single factor and not a product. Moreover, with $f\approx1$ and $i\approx1$, a sum of about $\tau$ candidates piles up in the state and pushes $\tanh(s)$ into saturation. Hence $b_i=-b_f$ in the chrono start: write little if you keep for long.
+:::
 
 ## Common mistakes
 

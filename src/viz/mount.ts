@@ -1,7 +1,7 @@
 import { defaults, ease, esc, type State, type Viz } from './kit';
-const packs = import.meta.glob<{ default: Record<string, Viz> }>(['./ch*.ts', './f[0-9]*.ts']);
+const packs = import.meta.glob<{ default: Record<string, Viz> }>(['./ch*.ts', './f[0-9]*.ts', './d[abc].ts']);
 let index: Promise<Record<string, Viz>> | undefined;
-const load = (name: string) => { const n = name.split('-')[0], own = packs[`./${n[0] === 'f' ? '' : 'ch'}${n}.ts`]; return own ? own().then((m) => m.default) : (index ??= Promise.resolve({} as Record<string, Viz>)); };
+const load = (name: string) => { const n = name.split('-')[0], own = packs[n[0] === 'd' ? `./d${+n.slice(1) < 9 ? 'a' : +n.slice(1) < 18 ? 'b' : 'c'}.ts` : `./${n[0] === 'f' ? '' : 'ch'}${n}.ts`]; return own ? own().then((m) => m.default) : (index ??= Promise.resolve({} as Record<string, Viz>)); };
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 let uid = 0;
 
@@ -22,23 +22,29 @@ function wire(el: HTMLElement, z: Viz, s: State, id: string, then: () => void) {
 function mountFilm(el: HTMLElement, z: Viz) {
   const s = defaults(z), id = 'v' + ++uid; let T = 0, want = !still.matches, seen = false, last = 0, hold = 0, speed = 1, raf = 0, slow = 0;
   el.classList.add('film');
-  el.innerHTML = `<h4>${esc(z.title)}</h4>${formOf(z, id)}<div class="stage" tabindex="0" role="group" aria-label="${esc(z.title)}"></div><p class="say"></p><div class="bar"><button type="button" data-a="play"></button><button type="button" data-a="back" aria-label="Previous scene">Back</button><button type="button" data-a="next" aria-label="Next scene">Next</button><button type="button" data-a="speed" aria-label="Speed">1×</button><input type="range" min="0" step="0.01" value="0" aria-label="Time"><output></output></div>${z.src ? `<p class="from">${/^(Not|A )/.test(z.src) ? '' : 'Drawn after '}${esc(z.src)}</p>` : ''}`;
+  el.innerHTML = `<h4>${esc(z.title)}</h4>${formOf(z, id)}<div class="stage" tabindex="0" role="group" aria-label="${esc(z.title)}"></div><p class="say"></p><div class="bar"><button type="button" data-a="play"></button><button type="button" data-a="back" aria-label="Previous scene">Back</button><button type="button" data-a="next" aria-label="Next scene">Next</button><button type="button" data-a="speed" aria-label="Speed">1×</button><input type="range" min="0" step="0.01" value="0" aria-label="Time"><output></output></div><details class="allsteps"><summary>All steps in words</summary><ol></ol></details>${z.src ? `<p class="from">${/^(Not|A )/.test(z.src) ? '' : 'Drawn after '}${esc(z.src)}</p>` : ''}`;
   const stage = el.querySelector<HTMLElement>('.stage')!, say = el.querySelector<HTMLElement>('.say')!, bar = el.querySelector('.bar')!, time = bar.querySelector('input')!, out = bar.querySelector('output')!, btn = bar.querySelector<HTMLElement>('[data-a=play]')!;
+  const list = el.querySelector<HTMLDetailsElement>('.allsteps')!, ol = list.querySelector('ol')!;
+  const words = () => { const n = len().length; list.hidden = n < 2; if (!list.open) return; const h = Array.from({ length: n }, (_, i) => `<li><button type="button" data-k="${i}">${esc(z.say?.(s, i) ?? '')}</button></li>`).join(''); if (ol.innerHTML !== h) ol.innerHTML = h; mark(place().k); };
+  const mark = (k: number) => ol.querySelectorAll('button').forEach((b, i) => { const on = i === k; if (on !== b.hasAttribute('aria-current')) b.toggleAttribute('aria-current', on); });
   const len = () => z.film!(s), total = () => len().reduce((a, b) => a + b, 0);
+  const at = (i: number) => len().slice(0, i).reduce((x, y) => x + y, 0) + 1e-6;
   const place = () => { const L = len(); let k = 0, t = T; while (k < L.length - 1 && t >= L[k]) t -= L[k++]; return { k, t: Math.min(1, t / L[k]), n: L.length, L }; };
   const draw = () => {
     s.cw = stage.clientWidth || 999; s.nw = s.cw < 460; const { k, t, n } = place(), a = performance.now();
     try { stage.innerHTML = z.draw(s, k, t); } catch (e) { console.error(z.title, e); stage.innerHTML = '<p>That input can’t be drawn. Change it.</p>'; }
     slow = performance.now() - a; const w = z.say?.(s, k) ?? ''; if (say.textContent !== w) say.textContent = w;
-    time.max = String(total()); time.value = String(T); time.setAttribute('aria-valuetext', `Scene ${k + 1} of ${n}`); out.textContent = `${k + 1} / ${n}`; const l = want ? 'Pause' : 'Play'; if (btn.textContent !== l) btn.textContent = l;
+    time.max = String(total()); time.value = String(T); time.setAttribute('aria-valuetext', `Scene ${k + 1} of ${n}`); out.textContent = `${k + 1} / ${n}`; const l = want ? 'Pause' : 'Play'; if (btn.textContent !== l) btn.textContent = l; if (list.open) mark(k);
   };
   const tick = (now: number) => { raf = 0; if (!el.isConnected || !want || !seen) return; const d = Math.min(0.1, (now - last) / 1000); if (slow < 9 || now - last > 30) { last = now; const m = total(); if (T >= m) { hold += d; if (hold > 1.6) { T = 0; hold = 0; draw(); } } else { T = Math.min(m, T + d * speed); draw(); } } raf = requestAnimationFrame(tick); };
   const run = () => { if (!raf && want && seen) { last = performance.now(); raf = requestAnimationFrame(tick); } };
   const set = (x: number) => { T = Math.max(0, Math.min(total(), x)); hold = 0; draw(); };
-  bar.addEventListener('click', (e) => { const a = (e.target as HTMLElement).dataset.a; if (!a) return; if (a === 'play') { want = !want; if (want && T >= total()) T = 0; draw(); run(); } else if (a === 'speed') { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; (e.target as HTMLElement).textContent = speed === 0.5 ? '½×' : speed + '×'; } else { const { k, L } = place(), at = (i: number) => L.slice(0, i).reduce((x, y) => x + y, 0) + 1e-6; set(a === 'next' ? at(Math.min(L.length - 1, k + 1)) : at(T - at(k) > 0.8 ? k : Math.max(0, k - 1))); } });
+  bar.addEventListener('click', (e) => { const a = (e.target as HTMLElement).dataset.a; if (!a) return; if (a === 'play') { want = !want; if (want && T >= total()) T = 0; draw(); run(); } else if (a === 'speed') { speed = speed === 1 ? 2 : speed === 2 ? 0.5 : 1; (e.target as HTMLElement).textContent = speed === 0.5 ? '½×' : speed + '×'; } else { const { k, L } = place(); set(a === 'next' ? at(Math.min(L.length - 1, k + 1)) : at(T - at(k) > 0.8 ? k : Math.max(0, k - 1))); } });
+  list.addEventListener('toggle', words);
+  ol.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button'); if (b) set(at(+b.dataset.k!)); });
   time.addEventListener('input', () => { want = false; set(+time.value); });
-  wire(el, z, s, id, () => { T = Math.min(T, total()); draw(); });
-  draw();
+  wire(el, z, s, id, () => { T = Math.min(T, total()); draw(); words(); });
+  draw(); words();
   new IntersectionObserver((es) => { seen = es.at(-1)!.isIntersecting; run(); }, { threshold: 0.25 }).observe(stage);
   new ResizeObserver(() => { if (stage.clientWidth && s.cw !== stage.clientWidth) draw(); }).observe(stage);
 }

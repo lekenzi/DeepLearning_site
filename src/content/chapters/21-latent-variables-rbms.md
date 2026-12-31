@@ -131,6 +131,17 @@ That looks exactly like a layer of sigmoid neurons. The difference: the sigmoid 
 The lecture first writes $w_{ij}$ with $i$ for the visible unit, and later with $i$ for the hidden one. Here, the first index is always the visible unit.
 :::
 
+:::slow[summing over all hidden states without listing them]
+A fixed $V$ gives two hidden units the inputs $1$ and $0$. We need the sum of $e^{1\cdot h_1+0\cdot h_2}$ over all hidden states.
+
+1. **List them.** $h=00$: $e^0=1$. $h=01$: $e^0=1$. $h=10$: $e^1=2.718$. $h=11$: $e^1=2.718$. The sum is $7.436$.
+2. **Or take each unit alone:** $(1+e^1)(1+e^0)=3.718\times2=7.436$. The same.
+
+Why does that work? Multiply out the product, and each of the four terms appears exactly once. It needs that no term contains $h_1h_2$, and an RBM has none: there are no connections inside a layer.
+
+With 500 hidden units, the first way needs $2^{500}$ terms and the second needs 500 factors. So summing over $H$ is easy for a given $V$. The *other* sum, over $V$ **and** $H$ together, doesn't fall apart like this, because the units of the two layers are connected. That sum is $Z$, and it's the problem of the rest of this chapter.
+:::
+
 ## Learning without labels
 
 We want the training pictures to be likely. So we maximise their log-likelihood:
@@ -252,6 +263,150 @@ def lnP(W2):
 D = np.zeros_like(W); D[0, 0] = 1e-5
 assert np.isclose((lnP(W + D) - lnP(W - D)) / 2e-5, (data - model)[0, 0])
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+An RBM has a hidden layer that nobody observes. That one fact changes the mathematics of learning. This part shows how to learn with hidden variables in general, why an RBM can represent anything, and why its gradient has two halves.
+
+### EM: learning when something is hidden
+
+**The idea.** If we knew the hidden values, learning would be easy. If we knew the parameters, guessing the hidden values would be easy. So take turns.
+
+:::derive[A lower bound that touches]
+For any distribution $q(h)$,
+
+$$
+\begin{aligned}\ln p_\theta(v)&=\mathcal L(q,\theta)+\text{KL}\big(q(h)\,\|\,p_\theta(h\mid v)\big)\\\mathcal L(q,\theta)&=\sum_hq(h)\ln\frac{p_\theta(v,h)}{q(h)}\end{aligned}
+$$
+
+(Insert $p_\theta(v,h)=p_\theta(h\mid v)\,p_\theta(v)$ to check.) Since $\text{KL}\ge0$, $\mathcal L$ is a lower bound.
+
+**E-step.** Set $q(h)=p_\theta(h\mid v)$. The KL term is 0, and the bound touches $\ln p_\theta(v)$.
+
+**M-step.** Keep $q$ and maximise $\mathcal L$ over $\theta$. The bound rises, and $\ln p$ lies above it:
+
+$$
+\ln p_{\theta'}(v)\ge\mathcal L(q,\theta')\ge\mathcal L(q,\theta)=\ln p_\theta(v)\quad\blacksquare
+$$
+:::
+
+So the likelihood **never falls**, without any learning rate. This is the EM algorithm ([Dempster, Laird and Rubin, 1977](https://doi.org/10.1111/j.2517-6161.1977.tb01600.x)). It may still stop at a local maximum.
+
+::viz{name=d21-em}
+
+For the RBM, the E-step is easy, because $p(h\mid v)$ is a product. The M-step isn't: it contains $Z$. That is why we use gradients there. For the VAE of chapter 23 it's the other way round: the E-step is impossible, so a network approximates it.
+
+### The two halves of the gradient, for every energy model
+
+:::derive[One formula for all models with hidden variables]
+Let $p(v,h)=e^{-E_\theta(v,h)}/Z$ and define the **free energy** $F(v)=-\ln\sum_he^{-E(v,h)}$. Then $\ln p(v)=-F(v)-\ln Z$, with $Z=\sum_ve^{-F(v)}$. Differentiate:
+
+$$
+\begin{aligned}\nabla\ln p(v)&=-\nabla F(v)+\sum_{v'}p(v')\nabla F(v')\\&=-\mathbb E_{p(h\mid v)}[\nabla E]+\mathbb E_{p(v',h)}[\nabla E]\end{aligned}
+$$
+:::
+
+The first half pulls the energy down at the data. The second pushes it up wherever the model itself likes to be. Learning stops when both cancel. The convex case in chapter 20 had a fixed number on the left. Now $\mathbb E_{p(h\mid v)}$ depends on $\theta$ as well, and $\ln p(v)$ becomes a **difference** of two convex functions (when $E$ is linear in $\theta$). That is where the local maxima come from.
+
+**Why "free energy"?** From the variational principle in chapter 20, for a fixed $v$:
+
+$$
+F(v)=\min_q\big\{\mathbb E_q[E(v,h)]-H(q)\big\}
+$$
+
+Average energy minus entropy: exactly the free energy of physics at temperature 1. Nature, EM and the VAE all minimise the same expression.
+
+### A product of experts
+
+Sum out the hidden units of an RBM, and each contributes one factor:
+
+$$
+p(v)=\frac1Z\,e^{b^\top v}\prod_{j}\big(1+e^{c_j+W_j^\top v}\big)
+$$
+
+Here $W_j$ holds the weights of hidden unit $j$. Each factor is an *expert* with a soft veto: it is about 1 for one half of the space and grows on the other half. Compare this with a mixture, which **adds** its members:
+
+| | Mixture (sum) | RBM (product) |
+|---|---|---|
+| To be likely, a state must please | one member | nearly all experts |
+| With more members it can get | only broader than its narrowest member | sharper than every single one |
+| Regions told apart by $n$ units | $n$ | up to $2^n$ |
+| Normalising | trivial | needs $Z$ |
+
+An RBM with $n$ hidden units is a mixture of $2^n$ product distributions, one for every $h$, but with only $mn+m+n$ parameters. That is the exact meaning of a **distributed representation**.
+
+### An RBM can represent any distribution
+
+:::derive[One hidden unit per state (Le Roux and Bengio, 2008)]
+Suppose an RBM represents some $p$. We want to raise the probability of one single state $v^*$ and leave the *ratios* among all others unchanged. Add one hidden unit with weights
+
+$$
+w_i=a\,(2v_i^*-1),\qquad c=-a\sum_iv_i^*+\lambda
+$$
+
+Then $c+w^\top v=\lambda-a\,m$, where $m$ is the number of positions in which $v$ differs from $v^*$. The new factor $1+e^{c+w^\top v}$ is
+
+- $1+e^\lambda$ for $v=v^*$
+- at most $1+e^{\lambda-a}$ for all others, which goes to 1 for $a\to\infty$.
+
+After normalising, only $v^*$ has gained. Start with the uniform distribution and correct the states one after another. To *any* accuracy, $2^m$ hidden units suffice ([the paper](https://doi.org/10.1162/neco.2008.04-07-510)). $\blacksquare$
+:::
+
+As with universal approximation in chapter 3, this says what is possible, not what is efficient. Exponentially many units are no use in practice.
+
+### Which parameters can the data determine?
+
+Different parameters can give the same distribution, so learning has no unique goal.
+
+- **Swap** two hidden units with their weights: $n!$ equal solutions.
+- **Flip** a hidden unit, $h_j\to1-h_j$. With $W_j\to-W_j$, $c_j\to-c_j$ and $b\to b+W_j$ the distribution stays the same: another factor $2^n$.
+
+:::derive[Check the flip]
+$$
+1+e^{c_j+W_j^\top v}=e^{c_j+W_j^\top v}\big(1+e^{-c_j-W_j^\top v}\big)
+$$
+
+The first factor is a constant times $e^{W_j^\top v}$. The constant disappears in $Z$, and $W_j$ moves into the bias $b$. $\blacksquare$
+:::
+
+So never ask "what does hidden unit 7 mean?" as if there were a true answer. Its opposite would do equally well.
+
+```python
+import numpy as np
+from itertools import product
+rng = np.random.default_rng(0)
+m, n = 4, 3
+V = np.array(list(product([0, 1], repeat=m))); Hh = np.array(list(product([0, 1], repeat=n)))
+def p(W, b, c):
+    q = np.exp(V @ b) * np.prod(1 + np.exp(c + V @ W), axis=1); return q / q.sum()
+W, b, c = rng.normal(size=(m, n)), rng.normal(size=m), rng.normal(size=n)
+joint = np.exp(V @ b[:, None] + (Hh @ c)[None] + V @ W @ Hh.T)
+assert np.allclose(joint.sum(1) / joint.sum(), p(W, b, c))               # product of experts = sum over h
+W2, c2 = W.copy(), c.copy(); W2[:, 0] *= -1; c2[0] *= -1
+assert np.allclose(p(W, b, c), p(W2, b + W[:, 0], c2))                   # the flip changes nothing
+
+target = rng.dirichlet(np.ones(2**m)); a = 40.0            # build any distribution, state by state
+base = target.min() * 0.999
+cols = [(a * (2 * v - 1), -a * v.sum() + np.log(t / base - 1)) for v, t in zip(V, target)]
+q = p(np.array([w for w, _ in cols]).T, np.zeros(m), np.array([c for _, c in cols]))
+assert np.allclose(q, target, atol=1e-9)
+
+x = np.r_[rng.normal(-2, 1, 200), rng.normal(2, 1, 100)]   # EM for two bells: it never goes down
+mu, pi, last = np.array([-0.5, 0.6]), 0.5, -np.inf
+for _ in range(40):
+    d = np.exp(-(x[:, None] - mu)**2 / 2) / np.sqrt(2 * np.pi) * np.array([1 - pi, pi])
+    ll = np.log(d.sum(1)).sum(); assert ll >= last - 1e-9; last = ll
+    r = d / d.sum(1, keepdims=True); mu = r.T @ x / r.sum(0); pi = r[:, 1].mean()
+print(mu.round(2), round(pi, 2))                           # near -2, 2 and 1/3
+```
+
+:::answer[Prove it yourself: why is E-step plus gradient the same as the plain gradient?]
+At $q=p_\theta(h\mid v)$ the bound touches $\ln p_\theta(v)$ from below. Two smooth functions that touch without crossing have the same slope there. So $\nabla_\theta\mathcal L(q,\theta)=\nabla_\theta\ln p_\theta(v)$ at this point, for fixed $q$: $\mathbb E_{p(h\mid v)}[\nabla\ln p_\theta(v,h)]$. This is **Fisher's identity**, and it is why the first half of the RBM gradient is an average over $p(h\mid v)$.
+:::
 
 ## Common mistakes
 

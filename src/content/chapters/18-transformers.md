@@ -76,6 +76,18 @@ $$
 has mean 0 and variance $d_k$. For $d_k=64$, typical scores are around $\pm8$. A softmax over such numbers puts nearly all weight on one word, and its gradient is close to 0. Dividing by $\sqrt{d_k}$ brings the variance back to 1.
 :::
 
+:::slow[follow the sizes]
+Take a sentence of $T=3$ words and one head of the original model.
+
+1. $X$ is $3\times512$: one row for each word.
+2. $Q=XW_Q$ is $(3\times512)(512\times64)=3\times64$. The same for $K$ and $V$.
+3. $QK^\top$ is $(3\times64)(64\times3)=3\times3$. Row 2 holds the scores of word 2 with all three words.
+4. Divide by $\sqrt{64}=8$. Apply the softmax **row by row**. Each row now adds up to 1.
+5. Multiply by $V$: $(3\times3)(3\times64)=3\times64$. Row 2 is a mixture of the three value vectors, with the weights from row 2.
+
+Look at which numbers cancel. The length of the sentence appears only in the *middle* of the calculation, and never in a weight matrix. So the same $3\times512\times64=98{,}304$ weights work for every length. And no step waits for another word. That is why all words can be computed at the same time.
+:::
+
 ### Several heads
 
 A convolutional layer has many filters, because each one finds something different. For the same reason, one attention isn't enough. *It* may need *animal* for its meaning, and *was* for the grammar. So we use $h$ **heads**, each with its own matrices:
@@ -317,6 +329,156 @@ def position(T, d):
 P = position(50, 64)
 assert np.isclose(np.linalg.norm(P[3] - P[8]), np.linalg.norm(P[30] - P[35]))
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+What would attention do without the other parts of the block? How can positions be built in more elegantly? Is $T^2$ unavoidable? And what do the feed-forward layers actually store?
+
+### Attention alone makes all words equal
+
+**The idea.** Each new vector is an average of the old ones. Averages of averages of averages all end at the same point. So a deep stack of pure attention would forget which word is which.
+
+:::derive[How fast the differences die]
+Let $A$ be an attention matrix: each row adds up to 1, and every entry is at least $\delta>0$. Look at a single feature $x\in\mathbb R^T$ and its spread, $\text{osc}(x)=\max_ix_i-\min_ix_i$.
+
+Split $A_{ij}=\delta+(1-T\delta)B_{ij}$. Then the rows of $B$ add up to 1 as well, with no negative entries. The first part gives the same number $\delta\sum_jx_j$ for every word, so it doesn't contribute to the spread. The second part consists of averages, which never leave the range of $x$. Therefore
+
+$$
+\text{osc}(Ax)\le(1-T\delta)\,\text{osc}(x)
+$$
+
+After $L$ layers the spread has shrunk at least by the product of these factors. $\blacksquare$
+:::
+
+It gets worse. If the vectors are alike, the scores are alike, so the weights become even and $T\delta\to1$. The process speeds itself up. [Dong and colleagues (2021)](https://arxiv.org/abs/2103.03404) prove that pure attention collapses **doubly exponentially** with depth. Two parts of the transformer prevent it: the **shortcut**, which carries the old vector past the averaging, and the **feed-forward network**, which can pull vectors apart again.
+
+::viz{name=d18-collapse}
+
+### Rotary positions: only the distance should count
+
+**The idea.** Don't add a position vector. *Rotate* the query and the key by an angle that depends on their position. The dot product of two rotated vectors only sees the difference of the angles.
+
+:::derive[What must a position code look like?]
+We look for matrices $R_i$ that are applied to queries and keys, such that the score depends only on the distance:
+
+$$
+(R_iq)^\top(R_jk)=q^\top R_i^\top R_jk\overset!=q^\top M_{j-i}\,k
+$$
+
+The lengths shouldn't change either, so each $R_i$ is orthogonal, $R_i^\top=R_i^{-1}$. If we set $R_i=R^i$ for one orthogonal matrix $R$, then $R_i^\top R_j=R^{j-i}$. Done.
+
+In two dimensions, the orthogonal matrices that depend smoothly on $i$ and start at $I$ are the rotations:
+
+$$
+R_i=\begin{bmatrix}\cos i\omega&-\sin i\omega\\\sin i\omega&\cos i\omega\end{bmatrix}
+$$
+
+For $d_k$ dimensions, take $d_k/2$ such pairs, each with its own speed $\omega_m=10000^{-2m/d_k}$.
+:::
+
+This is **RoPE** ([Su and colleagues, 2021](https://arxiv.org/abs/2104.09864)), used in many current language models. Compare it with the sinusoidal vectors above: there, $p_i^\top p_j$ depends only on the distance, but mixed terms between word and position disturb the picture. With RoPE the *whole* score respects distances. And it acts in every layer, not only at the input.
+
+::viz{name=d18-rope}
+
+### Is the quadratic cost necessary?
+
+First, when does it matter? For one layer with width $d$, count multiplications:
+
+- the four matrices $W_Q,W_K,W_V,W_O$: $4Td^2$
+- the feed-forward network of width $4d$: $8Td^2$
+- scores and weighted average: $2T^2d$
+
+The quadratic part overtakes the rest when $2T^2d>12Td^2$, so at $T>6d$. For $d=512$ that is about 3,000 words. For short texts, the matrices dominate. (Memory is another matter.)
+
+**The way out: change the order of multiplication.** Suppose the kernel were a dot product of some features, $k(q,k')=\varphi(q)^\top\varphi(k')$. Then
+
+$$
+z_i=\frac{\varphi(q_i)^\top\sum_j\varphi(k_j)\,v_j^\top}{\varphi(q_i)^\top\sum_j\varphi(k_j)}
+$$
+
+The sums over $j$ are the same for all $i$. Compute them once, and the cost grows only linearly with $T$. In a decoder they can be updated word by word, so **a transformer with linear attention is an RNN** ([Katharopoulos and colleagues, 2020](https://arxiv.org/abs/2006.16236)).
+
+:::derive[Can softmax attention be written like this?]
+Yes, with random features. Let $\omega\sim\mathcal N(0,I)$. For a normal distribution $\mathbb E[e^{\omega^\top a}]=e^{\lVert a\rVert^2/2}$. Take $a=q+k$ and use $\lVert q+k\rVert^2=\lVert q\rVert^2+\lVert k\rVert^2+2q^\top k$:
+
+$$
+e^{q^\top k}=\mathbb E_\omega\Big[e^{\omega^\top q-\frac12\lVert q\rVert^2}\cdot e^{\omega^\top k-\frac12\lVert k\rVert^2}\Big]
+$$
+
+An average of products: one factor contains only $q$, the other only $k$. Draw $m$ vectors $\omega$, and you have $m$ features. ([Choromanski and colleagues, 2020](https://arxiv.org/abs/2009.14794))
+:::
+
+The catch is the noise of the estimate. Sharp attention needs large $q^\top k$, and there it becomes very inaccurate. In practice, exact attention with better memory use has largely won.
+
+### Attention as one step of an associative memory
+
+Chapter 1 mentioned the modern Hopfield network. Store the keys as patterns in the rows of $K$, and give a state $\xi$ the energy
+
+$$
+E(\xi)=\tfrac12\lVert\xi\rVert^2-\frac1\beta\ln\sum_je^{\beta\,k_j^\top\xi}
+$$
+
+Its gradient is $\xi-\sum_j\text{softmax}_j(\beta K\xi)\,k_j$. Set it to zero, and the natural update is
+
+$$
+\xi\leftarrow K^\top\text{softmax}(\beta K\xi)
+$$
+
+This never raises $E$. (The first term is convex, the second concave. Replacing the concave part by its tangent gives an upper bound that touches $E$ at the current point, and the update is the minimum of this bound.) With $\xi=q$, $\beta=1/\sqrt{d_k}$, and values in place of the keys on the left, it is exactly attention. So one head performs **one step of recall** in a memory that it has just filled with the words of the sentence.
+
+### What the feed-forward layers and the circuits do
+
+**A memory with keys and values.** Write the feed-forward network as a sum over its 2048 hidden units:
+
+$$
+\text{FFN}(z)=\sum_m\max(0,\,z^\top k_m+b_m)\,v_m
+$$
+
+Here $k_m$ is column $m$ of $W_1$ and $v_m$ is row $m$ of $W_2$. If the input matches the pattern $k_m$, then $v_m$ is added. It looks like attention to a fixed table that was written during training. [Geva and colleagues (2020)](https://arxiv.org/abs/2012.14913) found that single units often react to recognisable text patterns. About two thirds of all parameters in a layer sit here.
+
+**Reading and writing on a common line.** Because of the shortcuts, the final vector is a *sum* of the word vector and the outputs of all heads and all feed-forward layers. So parts can work together across layers. The best-known example takes two heads:
+
+1. In one layer, a head writes at each word *which word came before it*.
+2. In a later layer, a head searches for places whose *previous* word equals the *current* one, and copies what follows there.
+
+So after "… Harry Potter … Harry" the model predicts "Potter", even if it never saw the name in training. Such pairs are called **induction heads**. [Olsson and colleagues (2022)](https://arxiv.org/abs/2209.11895) show that they form suddenly during training, just when models begin to learn from examples in the prompt. Note that it takes at least two layers. One layer can't do it.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+softmax = lambda E: np.exp(E - E.max(-1, keepdims=True)) / np.exp(E - E.max(-1, keepdims=True)).sum(-1, keepdims=True)
+osc = lambda X: (X.max(0) - X.min(0)).max()
+X = rng.normal(size=(8, 16)); Y = X.copy()
+for l in range(6):
+    A = softmax(X @ X.T / 4); d = A.min()
+    assert np.all((A @ X).max(0) - (A @ X).min(0) <= (1 - 8 * d) * (X.max(0) - X.min(0)) + 1e-12)
+    X = A @ X
+    Y = Y + softmax(Y @ Y.T / 4) @ Y                       # with a shortcut
+print(osc(X), osc(Y).round(1))                             # nearly 0, and still alive
+
+R = lambda t: np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]])
+q, k = rng.normal(size=2), rng.normal(size=2)              # RoPE sees only the distance
+assert np.isclose((R(3 * .2) @ q) @ (R(7 * .2) @ k), (R(50 * .2) @ q) @ (R(54 * .2) @ k))
+
+q, k = rng.normal(size=4) / 2, rng.normal(size=4) / 2      # random features for the exponential kernel
+w = rng.normal(size=(400000, 4))
+est = np.mean(np.exp(w @ q - q @ q / 2) * np.exp(w @ k - k @ k / 2))
+assert np.isclose(est, np.exp(q @ k), rtol=0.02)
+
+K, xi, b = rng.normal(size=(5, 8)), rng.normal(size=8), 2.0               # the energy never rises
+E = lambda x: x @ x / 2 - np.log(np.exp(b * K @ x).sum()) / b
+for _ in range(10):
+    new = softmax(b * K @ xi) @ K
+    assert E(new) <= E(xi) + 1e-12; xi = new
+```
+
+:::answer[Prove it yourself: why can't one layer of attention build an induction head?]
+The head must match "the word *before* position $j$" with "the current word". But in the first layer, the key at $j$ is computed from the word at $j$ (and its position) alone. It knows nothing about the word at $j-1$. An earlier layer has to write that information there first. (With position vectors, one layer can look at a *fixed* distance, but the distance to the earlier occurrence isn't fixed.)
+:::
 
 ## Common mistakes
 

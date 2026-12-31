@@ -162,6 +162,17 @@ $$
 \delta_i=\nabla_{h_i}\mathscr L\odot g'(a_i)
 $$
 
+:::slow[one hidden neuron and its blame]
+Let the output layer have the blame $\delta=(0.3,\,-0.3)$. So output 1 is too high and output 2 too low. A hidden neuron $h$ is connected to them with the weights $0.5$ and $-0.2$.
+
+1. **Raise $h$ by a tiny 0.01.** Then score 1 rises by $0.005$ and score 2 falls by $0.002$.
+2. **What does that cost?** Along the first path $0.3\times0.005=0.0015$. Along the second $(-0.3)\times(-0.002)=0.0006$. Together $0.0021$.
+3. **Per unit of $h$** that is $0.21=0.5\times0.3+(-0.2)\times(-0.3)$. This is one entry of $W^\top\delta$.
+4. **Go through the activation.** Suppose $h$ came from a sigmoid and equals $0.9$. Its slope is $0.9\times0.1=0.09$. So the neuron's own blame is $0.21\times0.09=0.0189$.
+
+Two things to notice. The *same* weights that carried the signal forward now carry the blame back. And the nearly saturated neuron passes on only 9% of it.
+:::
+
 ### Step 3: the weights and biases
 
 Weight $W_{i,j,k}$ connects neuron $k$ in layer $i-1$ to neuron $j$ in layer $i$. It appears only in $a_{i,j}$, multiplied by $h_{i-1,k}$. So
@@ -316,6 +327,154 @@ This **centred** version has an error of order $\epsilon^2$. The one-sided versi
 ::viz{name=4-check}
 
 Too large an $\epsilon$ measures a chord instead of the tangent. Too small an $\epsilon$ subtracts two nearly equal losses, and rounding error swamps the answer. The best value is in between.
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+Backpropagation looks like a clever way of using the chain rule. Seen from further up, it is a special case of three larger ideas: constraints with prices, the order of matrix products, and curvature.
+
+### Deltas are prices
+
+**The idea.** Treat every layer as a rule that must be obeyed: "$h_i$ equals what layer $i$ computes". Ask what it would be worth to break the rule a little. That price is the delta.
+
+:::derive[Backpropagation without the chain rule]
+Write layer $i$ as $h_i=F_i(h_{i-1},\theta_i)$. We want the gradient of $\ell(h_L)$ under these $L$ constraints. Give each constraint a vector of Lagrange multipliers $\lambda_i$:
+
+$$
+\Lambda=\ell(h_L)+\sum_{i=1}^L\lambda_i^\top\big(F_i(h_{i-1},\theta_i)-h_i\big)
+$$
+
+As long as the rules hold, $\Lambda=\ell$, whatever the $\lambda_i$ are. So we may choose them conveniently: such that $\Lambda$ doesn't react to the $h_i$ at all. Set the derivatives to zero. For the last layer and for a hidden one:
+
+$$
+\lambda_L=\nabla\ell(h_L),\qquad\lambda_i=J_{i+1}^\top\lambda_{i+1}
+$$
+
+where $J_{i+1}=\partial F_{i+1}/\partial h_i$. That is the backward pass. What is left is the direct effect of the parameters:
+
+$$
+\nabla_{\theta_i}\ell=\Big(\frac{\partial F_i}{\partial\theta_i}\Big)^\top\lambda_i
+$$
+:::
+
+So $\lambda_i=\nabla_{h_i}\ell$ is the price of a unit of $h_i$. Engineers call this the **adjoint method**. It was used for steering rockets before neural networks took it up. It also works where there are no layers, for instance when $h$ solves a differential equation (chapter 12).
+
+### Forwards or backwards? A question of brackets
+
+The gradient of a deep network is a product of Jacobians,
+
+$$
+J_L\,J_{L-1}\cdots J_2\,J_1
+$$
+
+Matrix products may be bracketed in any way. The result is the same, but the cost isn't. Let all layers have width $n$ and the output be a single number, so $J_L$ is a row.
+
+- **From the left (reverse mode).** Row times matrix, again and again: $n^2$ multiplications each, $Ln^2$ in total.
+- **From the right (forward mode).** Matrix times matrix: $n^3$ each, $Ln^3$ in total.
+
+For $n=1000$ the factor is a thousand. The rule: go backwards if there are fewer outputs than inputs, otherwise forwards. For general graphs the best order may be a mixture, and finding it is NP-complete ([Naumann, 2008](https://doi.org/10.1007/s10107-006-0042-z)).
+
+The two basic operations have names you will meet in every library:
+
+| Operation | Computes | Cost |
+|---|---|---|
+| **JVP**, forward | $Jv$: how the output moves if the input moves along $v$ | about one more forward pass |
+| **VJP**, backward | $J^\top u$: which input changes matter for the output combination $u$ | a few forward passes |
+
+Neither ever builds $J$. A layer of a million inputs and outputs would have a Jacobian with $10^{12}$ entries, almost all of them zero or repeated.
+
+### Trading time for memory
+
+**The idea.** The backward pass needs the activations of the forward pass, in reverse order. Keep them all, and memory grows with the depth. Keep only some, and compute the others again when they are needed.
+
+:::derive[The square-root trick]
+Divide $L$ layers into $k$ blocks of $L/k$ layers. On the way forward, store only the start of each block. On the way back, take the last block, run it forward again from its stored start, keep its $L/k$ activations, go back through it, and throw them away. Then the next block. At most
+
+$$
+k+\frac Lk
+$$
+
+activations are in memory. The derivative $1-L/k^2$ is zero at $k=\sqrt L$, which gives $2\sqrt L$. The price is one additional forward pass.
+:::
+
+For 100 layers that is 20 stored activations instead of 100. [Chen and colleagues (2016)](https://arxiv.org/abs/1604.06174) made this standard under the name **gradient checkpointing**.
+
+::viz{name=d4-checkpoint}
+
+### The curvature of the output layer
+
+What is the Hessian of softmax with cross-entropy, as a function of the scores $a$? We know the gradient: $\hat y-y$. The label $y$ is a constant, so we only have to differentiate the softmax:
+
+$$
+\frac{\partial\hat y_i}{\partial a_j}=\hat y_i([i=j]-\hat y_j)
+$$
+
+:::formula[Hessian of softmax with cross-entropy]
+$$
+H_a=\text{diag}(\hat y)-\hat y\hat y^\top
+$$
+:::
+
+:::derive[It is a covariance matrix, so the loss is convex in the scores]
+Take any vector $u$. Then
+
+$$
+\begin{aligned}u^\top H_au&=\sum_i\hat y_iu_i^2-\Big(\sum_i\hat y_iu_i\Big)^2\\&=\text{Var}(u_Y)\\&\ge0\end{aligned}
+$$
+
+where $Y$ is a class drawn with the probabilities $\hat y$. A variance is never negative. It is zero for $u=(1,\dots,1)$: adding the same number to every score changes nothing.
+:::
+
+In the worked example, $\hat y=(0.315,0.685)$, so $H_a=0.216\begin{bmatrix}1&-1\\-1&1\end{bmatrix}$. When the network is certain, the variance and with it the curvature goes to zero. That is why the loss surface becomes flat late in training.
+
+So the loss is convex in the *scores*. It isn't convex in the *weights*, because the scores depend on them in a complicated way.
+
+### Curvature of a whole network, without building it
+
+The Hessian of 89,610 parameters has 8 billion entries. But often we only need its effect on one vector, for example to find the steepest curvature.
+
+:::derive[A Hessian–vector product for the price of a few gradients]
+Write $g(\theta)=\nabla\mathscr L(\theta)$. The product $Hv$ is the derivative of $g$ along $v$. For a fixed $v$,
+
+$$
+Hv=\nabla_\theta\big(g(\theta)^\top v\big)
+$$
+
+The bracket is a single number. So run backpropagation once to get $g$, form the number $g^\top v$, and run backpropagation through *that*. ([Pearlmutter, 1994](https://doi.org/10.1162/neco.1994.6.1.147))
+:::
+
+What does the full Hessian consist of? Differentiate $\nabla_\theta\mathscr L=J^\top\nabla_a\ell$ once more, where $J=\partial a/\partial\theta$:
+
+$$
+H=\underbrace{J^\top H_aJ}_{\text{Gauss–Newton}}+\sum_c(\hat y_c-y_c)\,\nabla_\theta^2a_c
+$$
+
+The first part is never negative, because $H_a$ isn't. The second is weighted by the errors $\hat y-y$, and disappears when the network fits its data. So near a good solution the surface looks like a bowl, although the problem isn't convex. The first part is also the **Fisher information** of the model, which returns in chapter 6.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+softmax = lambda a: np.exp(a - a.max()) / np.exp(a - a.max()).sum()
+a, y = rng.normal(size=4), np.eye(4)[1]
+p, h = softmax(a), 1e-5
+num = np.array([(softmax(a + h * e) - softmax(a - h * e)) / (2 * h) for e in np.eye(4)])
+H = np.diag(p) - np.outer(p, p)
+assert np.allclose(num, H) and np.linalg.eigvalsh(H)[0] > -1e-12
+u = rng.normal(size=4)
+assert np.isclose(u @ H @ u, p @ u**2 - (p @ u)**2)        # a variance
+
+W, x, v = rng.normal(size=(4, 3)), rng.normal(size=3), rng.normal(size=(4, 3))
+grad = lambda W: np.outer(softmax(W @ x) - y, x)
+Hv = np.outer((np.diag(softmax(W @ x)) - np.outer(softmax(W @ x), softmax(W @ x))) @ (v @ x), x)
+assert np.allclose(Hv, (grad(W + h * v) - grad(W - h * v)) / (2 * h))   # never built the Hessian
+```
+
+:::answer[Prove it yourself: with two levels of checkpoints, how does the memory grow?]
+Use the trick again inside each block. With $k_1$ blocks, each divided into $k_2$ smaller ones, you store at most $k_1+k_2+\frac L{k_1k_2}$. All three are equal at the best point, so each is $L^{1/3}$ and the total is $3L^{1/3}$. The price is a second additional forward pass. With $r$ levels it is $(r+1)L^{1/(r+1)}$ of memory for about $r$ additional passes.
+:::
 
 ## Common mistakes
 

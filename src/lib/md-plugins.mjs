@@ -3,7 +3,7 @@ import remarkDirective from 'remark-directive';
 import rehypeKatex from 'rehype-katex';
 import { visit } from 'unist-util-visit';
 
-const BOX = { idea: 'The idea in plain words', intuition: 'Intuition', key: 'Key idea', formula: 'Formula box', derive: 'Derivation', example: 'Worked example', trap: 'Trap', note: 'Note', beyond: 'Not from the notes', past: 'Past papers, solved', twist: 'Twists they could ask', facts: 'Tested statements', practice: 'Practice', wrong: 'Corrected from the notes', summary: 'Summary' };
+const BOX = { idea: 'The idea in plain words', intuition: 'Intuition', key: 'Key idea', formula: 'Formula box', derive: 'Derivation', example: 'Worked example', trap: 'Trap', note: 'Note', beyond: 'Not from the notes', past: 'Past papers, solved', slow: 'Step by step', twist: 'Twists they could ask', facts: 'Tested statements', practice: 'Practice', wrong: 'Corrected from the notes', summary: 'Summary' };
 const text = (n) => n.value ?? (n.children ?? []).map(text).join('');
 
 /** :::box[Title], ::viz{name=x}, :::answer[Label]. Inline `:word` is not a directive here, so it is put back as text. */
@@ -65,4 +65,26 @@ function breakLists() {
 /** @type {any[]} */
 export const remarkPlugins = [remarkMath, breakLists, remarkDirective, siteDirectives];
 /** @type {any[]} */
-export const rehypePlugins = [[rehypeKatex, { throwOnError: true, strict: false }], wrapWide, baseLinks];
+export const rehypePlugins = [[rehypeKatex, { throwOnError: true, strict: false }], rehypeTightMath, wrapWide, baseLinks];
+
+/** Keeps punctuation on the same line as a short formula next to it: "(x" and "x," never break apart. */
+export function rehypeTightMath() {
+  const cls = (n) => String(n.properties?.className ?? n.properties?.class ?? '');
+  const tex = (n) => { if (n.tagName === 'annotation') return n.children[0]?.value ?? ''; for (const c of n.children ?? []) { const t = tex(c); if (t) return t; } return ''; };
+  const walk = (p) => {
+    const kids = p.children; if (!kids) return;
+    for (let i = 0; i < kids.length; i++) {
+      const k = kids[i];
+      if (k.type !== 'element') continue;
+      if (cls(k) !== 'katex') { if (!cls(k).includes('katex')) walk(k); continue; }
+      if (tex(k).replace(/\\[a-zA-Z]+/g, 'x').replace(/[{}_^\\ ]/g, '').length > 16) continue;
+      const a = kids[i - 1], b = kids[i + 1];
+      const pre = a?.type === 'text' ? a.value.match(/[(“"]$/)?.[0] ?? '' : '', post = b?.type === 'text' ? b.value.match(/^[.,;:?!)”"’]+/)?.[0] ?? '' : '';
+      if (!pre && !post) continue;
+      if (pre) a.value = a.value.slice(0, -pre.length);
+      if (post) b.value = b.value.slice(post.length);
+      kids[i] = { type: 'element', tagName: 'span', properties: { className: ['nb'] }, children: [...(pre ? [{ type: 'text', value: pre }] : []), k, ...(post ? [{ type: 'text', value: post }] : [])] };
+    }
+  };
+  return walk;
+}

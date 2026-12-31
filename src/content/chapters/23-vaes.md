@@ -128,6 +128,19 @@ $$
 The last term can't be computed, but it is never negative. Leave it out, and a lower bound remains.
 :::
 
+:::slow[an ELBO you can check by hand]
+Let $z$ be a coin with $P(z{=}0)=P(z{=}1)=0.5$. For our picture $X$, let $P(X\mid z{=}0)=0.8$ and $P(X\mid z{=}1)=0.2$.
+
+1. **The truth.** $P(X)=0.5\cdot0.8+0.5\cdot0.2=0.5$, so $\log P(X)=-0.693$. The true posterior is $(0.8,\,0.2)$.
+2. **A mediocre encoder** says $Q=(0.6,\,0.4)$.
+3. **Reconstruction:** $0.6\ln0.8+0.4\ln0.2=-0.778$.
+4. **KL to the prior:** $0.6\ln\frac{0.6}{0.5}+0.4\ln\frac{0.4}{0.5}=0.020$.
+5. **ELBO:** $-0.778-0.020=-0.798$. It lies below $-0.693$, as promised.
+6. **The gap:** $0.105$. And the KL from $Q$ to the true posterior is $0.6\ln\frac{0.6}{0.8}+0.4\ln\frac{0.4}{0.2}=0.105$. Exactly the missing term.
+
+Now set $Q=(0.8,\,0.2)$. The ELBO becomes $-0.500-0.193=-0.693$, and the gap is gone. So raising the ELBO by changing the encoder does just one thing: it brings $Q$ closer to the true posterior. We never had to compute that posterior.
+:::
+
 :::formula[Evidence lower bound (ELBO)]
 $$
 \begin{aligned}\log P(X)&\ge\mathbb E_Q\big[\log P(X\mid z)\big]\\&\quad-\text{KL}\big(Q(z\mid X)\,\|\,P(z)\big)\end{aligned}
@@ -265,6 +278,151 @@ print(round(lnp, 4), round(elbo(1.0, 0.25), 4))
 ```
 
 The last lines show the gap: with the true posterior the bound is exact, with any other $Q$ it lies below.
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+The ELBO is a lower bound. How far below the truth does it lie, and can we get closer? Why is the reparameterisation trick so much better than the alternative? And what do rate and distortion have to do with all this?
+
+### Three gaps, not one
+
+From the derivation above, $\log P(x)-\text{ELBO}=\text{KL}\big(Q_\theta(z\mid x)\,\|\,P_\phi(z\mid x)\big)$. Let $Q^*$ be the best distribution *within the chosen family* for this one $x$. Then the gap splits in two:
+
+$$
+\underbrace{\text{KL}(Q^*\|P)}_{\text{approximation gap}}+\underbrace{\text{KL}(Q_\theta\|P)-\text{KL}(Q^*\|P)}_{\text{amortisation gap}}
+$$
+
+- **Approximation gap:** a normal distribution with a diagonal covariance can't have the shape of the true posterior.
+- **Amortisation gap:** one encoder has to answer for *all* $x$ at once. For a single $x$ a separate optimisation would do better.
+
+[Cremer and colleagues (2018)](https://arxiv.org/abs/1801.03558) measured both, and the second is often the larger one. The third gap is the usual one between training and test data.
+
+### A tighter bound for free
+
+**The idea.** Draw several samples, not one, and average the *weights* before taking the logarithm.
+
+:::formula[Importance-weighted bound]
+$$
+\begin{aligned}&\mathcal L_K=\mathbb E_{z_1,\dots,z_K\sim Q}\Big[\log\frac1K\sum_{k=1}^Kw_k\Big],\\& w_k=\frac{P_\phi(x,z_k)}{Q_\theta(z_k\mid x)}\end{aligned}
+$$
+:::
+
+:::derive[It is a bound, and it only gets better]
+**A bound.** $\mathbb E[w_k]=\sum_zQ\frac{P(x,z)}Q=P(x)$. By Jensen's inequality $\mathbb E[\log\bar w]\le\log\mathbb E[\bar w]=\log P(x)$. For $K=1$ it is the ELBO.
+
+**Better with K.** The average of $K$ weights equals the average, over all subsets of $K-1$ of them, of the subset means. Since the logarithm is concave, the log of this average is at least the average of the logs. Take expectations: $\mathcal L_K\ge\mathcal L_{K-1}$.
+
+**In the limit** $\bar w\to P(x)$ by the law of large numbers, and (if the weights are bounded) $\mathcal L_K\to\log P(x)$. $\blacksquare$
+:::
+
+For large $K$ the gap is about $\frac{\text{Var}(w)}{2K\,P(x)^2}$. This is the IWAE of [Burda and colleagues (2015)](https://arxiv.org/abs/1509.00519). It is also the honest way to *report* a likelihood: use a large $K$ at test time. (A surprise: for training the encoder, a very large $K$ hurts, because its gradient drowns in noise.)
+
+### Why reparameterise? Compare the noise
+
+There are two ways to differentiate $\mathbb E_{z\sim\mathcal N(\mu,\sigma^2)}[f(z)]$ with respect to $\mu$:
+
+- **score function** (chapter 17): $f(z)\,\frac{z-\mu}{\sigma^2}$
+- **reparameterised**, $z=\mu+\sigma\varepsilon$: $f'(\mu+\sigma\varepsilon)$
+
+Both have the right mean. Their variances are worlds apart.
+
+:::derive[A case we can calculate: f(z) = z²]
+The true gradient is $2\mu$, as $\mathbb E[z^2]=\mu^2+\sigma^2$.
+
+**Reparameterised:** $2(\mu+\sigma\varepsilon)$ has the variance $4\sigma^2$.
+
+**Score function:** $(\mu+\sigma\varepsilon)^2\,\frac\varepsilon\sigma=\frac{\mu^2}\sigma\varepsilon+2\mu\varepsilon^2+\sigma\varepsilon^3$. With $\mathbb E[\varepsilon^2]=1$, $\mathbb E[\varepsilon^4]=3$, $\mathbb E[\varepsilon^6]=15$ the variance is
+
+$$
+\frac{\mu^4}{\sigma^2}+14\mu^2+15\sigma^2
+$$
+:::
+
+For $\mu=1$, $\sigma=0.1$: 0.04 against 114. The score function needs almost 3,000 times as many samples for the same accuracy. In $d$ dimensions it gets worse, because it knows only *how good* a point was. The other estimator knows *in which direction* it would get better. The price: it needs an $f$ that can be differentiated, and a $z$ that is continuous.
+
+::viz{name=d23-noise}
+
+### Rate and distortion: what the KL term really does
+
+**The idea.** Think of $z$ as a message. The KL term is the number of nats that you pay for sending it. The reconstruction error is the damage at the other end. A VAE makes a trade.
+
+Average over the data and write
+
+$$
+\begin{aligned}&R=\mathbb E_x\,\text{KL}(Q(z\mid x)\|P(z)),\\& D=-\mathbb E_x\,\mathbb E_Q[\log P_\phi(x\mid z)]\end{aligned}
+$$
+
+so $-\text{ELBO}=D+R$. Let $H$ be the entropy of the data. Then for every encoder and decoder ([Alemi and colleagues, 2017](https://arxiv.org/abs/1711.00464)):
+
+$$
+H-D\;\le\;I_Q(X;Z)\;\le\;R
+$$
+
+:::derive[Both inequalities]
+Let $Q(z)=\mathbb E_x[Q(z\mid x)]$ be the distribution of all codes together. **Right:**
+
+$$
+\begin{aligned}R&=\underbrace{\mathbb E_x\text{KL}(Q(z\mid x)\|Q(z))}_{I_Q(X;Z)}+\text{KL}(Q(z)\|P(z))\\&\ge I_Q(X;Z)\end{aligned}
+$$
+
+**Left:** $I_Q(X;Z)=H-H_Q(X\mid Z)$, and by Gibbs' inequality $H_Q(X\mid Z)\le-\mathbb E[\log P_\phi(x\mid z)]=D$. $\blacksquare$
+:::
+
+So $D+R\ge H$. **All pairs on the line $D+R=H$ have the same, optimal ELBO**: from $R=0$, where the code says nothing and a strong decoder does everything, to $R=H$, where the code says all. The ELBO can't tell a useful code from a useless one. That is the deepest reason for posterior collapse.
+
+The **β-VAE** chooses a point on the curve by minimising $D+\beta R$. With $\beta>1$ you get a short code and often better separated factors; with $\beta<1$ sharper reconstructions.
+
+The right-hand derivation shows another thing. The KL term contains $\text{KL}(Q(z)\|P(z))$, the mismatch between all codes and the prior. Where the prior has mass but no code ever lands, the decoder was never trained. Samples from such holes look bad.
+
+### When does the posterior collapse?
+
+For a linear VAE it can be calculated. Take the model of probabilistic PCA (chapter 7), $x=Wz+\mu+\text{noise}$ with variance $\sigma^2$. Its best solution uses the principal direction $j$ only if its variance satisfies
+
+$$
+\lambda_j>\sigma^2
+$$
+
+Directions with less variance than the assumed noise are switched off: $W_j=0$, and $Q(z_j\mid x)=P(z_j)$. That is **collapse at the global optimum**, not an accident of training ([Lucas and colleagues, 2019](https://arxiv.org/abs/1911.02469)). So the first thing to check is the noise of the decoder. If you fix it too large, you order the collapse yourself. With $\beta$, the condition becomes $\lambda_j>\beta\sigma^2$.
+
+### Discrete codes and deep hierarchies
+
+**VQ-VAE** ([van den Oord and colleagues, 2017](https://arxiv.org/abs/1711.00937)) replaces the normal distribution by a table of $K$ vectors $e_1,\dots,e_K$. The encoder's output is rounded to the nearest. Rounding has no slope, so the gradient is simply copied past it (*straight-through*). With a uniform prior the KL term is the constant $\ln K$, so it can't collapse to zero. A strong autoregressive model then learns the distribution of the codes.
+
+**Many layers of latent variables** $z_1,\dots,z_T$ give an ELBO with one KL term per layer. Now make a radical choice: let the *encoder* have no parameters at all. It only adds a little noise at each step, $x\to z_1\to\dots\to z_T$, until nothing but noise is left. Only the decoder learns, one small step back at a time. Then the ELBO is
+
+$$
+\begin{aligned}\mathbb E_q\Big[&\log p(x\mid z_1)-\text{KL}\big(q(z_T\mid x)\|p(z_T)\big)\\&-\sum_{t=2}^T\text{KL}\big(q(z_{t-1}\mid z_t,x)\|p(z_{t-1}\mid z_t)\big)\Big]\end{aligned}
+$$
+
+For small steps, all these distributions are normal, and each KL term is a squared distance. **This is a diffusion model.** It is a very deep VAE with a fixed encoder. Chapter 25 continues from here.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+mu, s = 1.0, 0.1; e = rng.normal(size=2_000_000)
+rep, score = 2 * (mu + s * e), (mu + s * e)**2 * e / s
+assert np.isclose(rep.mean(), 2 * mu, atol=0.01) and np.isclose(score.mean(), 2 * mu, atol=0.05)
+print(rep.var().round(3), score.var().round(1))            # 0.04 against 114
+assert np.isclose(score.var(), mu**4 / s**2 + 14 * mu**2 + 15 * s**2, rtol=0.02)
+
+# z ~ N(0,1), x = z + noise: here log P(x) is known, so the gaps can be measured
+logn = lambda x, m, v: -0.5 * np.log(2 * np.pi * v) - (x - m)**2 / (2 * v)
+x, true = 1.5, logn(1.5, 0, 2.0)
+z = 0.2 + 0.9 * rng.normal(size=(200000, 50))              # an encoder that isn't perfect
+lw = logn(z, 0, 1) + logn(x, z, 1) - logn(z, 0.2, 0.81)
+L = [np.log(np.exp(lw[:, :K]).mean(1)).mean() for K in (1, 2, 5, 50)]
+print(np.round(L, 3), round(true, 3))                      # rises towards the truth
+assert L[0] < L[1] < L[2] < L[3] < true + 1e-3 and true - L[3] < 0.02
+kl = 0.5 * (np.log(0.5 / 0.81) + (0.81 + (0.2 - 0.75)**2) / 0.5 - 1)
+assert np.isclose(true - L[0], kl, atol=0.01)              # the gap is the KL to the true posterior
+```
+
+:::answer[Prove it yourself: what is the best prior P(z) for a fixed encoder?]
+Only $\text{KL}(Q(z)\|P(z))$ contains the prior. It is 0 for $P(z)=Q(z)=\mathbb E_x[Q(z\mid x)]$. So the best prior is the mixture of all encoders over the training data. Using it directly would be expensive and would memorise the data. That is why one *learns* a prior: for instance a mixture of a few hundred encoders at invented inputs, or an autoregressive model as in VQ-VAE.
+:::
 
 ## Common mistakes
 

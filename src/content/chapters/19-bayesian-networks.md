@@ -192,6 +192,16 @@ If all paths are blocked, the two nodes are independent given the observed ones.
 
 ::viz{name=19-dsep}
 
+:::slow[three questions to the student graph]
+The arrows are $D\to G\leftarrow I$, $I\to S$ and $G\to L$. Is $D$ (difficulty) independent of $S$ (the test score)? The only path is $D\to G\leftarrow I\to S$. Check each node on the way.
+
+1. **Nothing is known.** $G$ is a collider and not observed, and neither is its descendant $L$. The path is blocked there. **Independent.**
+2. **$L$ is known.** $L$ is a descendant of the collider $G$, so the collider opens. $I$ is a fork and not observed, so it is open as well. **Dependent.** In words: the letter is poor. If the course was easy, the student is probably weak, and so the test score is probably low.
+3. **$L$ and $I$ are known.** $G$ is still open, but now the fork $I$ is observed and closes. One closed node is enough. **Independent.** Once we know the intelligence, the difficulty of the course tells us nothing more about the test.
+
+The recipe: list the paths, walk along each, and look for *one* closed node. The nodes are independent only if *every* path has one.
+:::
+
 ## I-maps: when does a graph fit a distribution?
 
 Let $I(P)$ be the set of all independencies that hold in the distribution $P$, and $I(G)$ the set of those that the graph $G$ states.
@@ -265,6 +275,155 @@ assert np.allclose(query("s", i=1), query("s", i=1, g=2))              # S and G
 ```
 
 This lists every case. It works for five variables, but not for fifty. Better algorithms move the sums inside the product, as the lecture does for $P(l^1)$.
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+Three questions remain. Which graphs say the same thing? How do we compute without listing all cases? And when does an arrow really mean *cause*?
+
+### Different graphs, same statement
+
+**The idea.** From data alone we only see dependencies. So two graphs that state the same independencies can't be told apart, however much data we collect. What do they have in common?
+
+Look at three variables in a row, $X-Z-Y$, with no direct link between $X$ and $Y$:
+
+| Graph | Independent | Dependent |
+|---|---|---|
+| $X\to Z\to Y$ | $X\perp Y\mid Z$ | $X,Y$ |
+| $X\leftarrow Z\leftarrow Y$ | $X\perp Y\mid Z$ | $X,Y$ |
+| $X\leftarrow Z\to Y$ | $X\perp Y\mid Z$ | $X,Y$ |
+| $X\to Z\leftarrow Y$ | $X\perp Y$ | $X,Y$ given $Z$ |
+
+The first three say the same. Only the collider stands out.
+
+:::key[Markov equivalence (Verma and Pearl)]
+Two directed graphs state the same independencies if and only if they have the same connections (ignoring directions) and the same **v-structures**: colliders $X\to Z\leftarrow Y$ whose parents aren't connected.
+:::
+
+For three variables there are 25 directed graphs without cycles, but only 11 classes. So an algorithm that learns a graph from data can at best find the class. In the student network, the arrows $D\to G\leftarrow I$ are fixed by the data. The arrow $I\to S$ could be turned round.
+
+:::derive[Why chain and fork can't be distinguished]
+$$
+\begin{aligned}P(x)P(z\mid x)P(y\mid z)&=P(x,z)\,P(y\mid z)\\&=P(z)P(x\mid z)P(y\mid z)\end{aligned}
+$$
+
+Each distribution of the chain is one of the fork, with other tables, and the other way round. For the collider, $P(x)P(y)P(z\mid x,y)$ can't be rewritten like this, because it forces $X\perp Y$.
+:::
+
+### Computing without listing everything
+
+**The idea.** $ab+ac=a(b+c)$. The left side has two multiplications, the right side one. Used systematically, this turns exponential sums into short ones.
+
+:::derive[Variable elimination for the good letter]
+$$
+\begin{aligned}&P(l^1)\\&\quad =\sum_{G}P(l^1\mid G)\sum_{D,I}P(D)P(I)\\&\qquad\quad\cdot P(G\mid D,I)\underbrace{\sum_SP(S\mid I)}_{=1}\end{aligned}
+$$
+
+The sum over $S$ is 1, so $S$ never needs to be touched. Then compute the inner sum once, as a small table $m(G)$ with 3 entries: $P(G)=(0.362,\,0.288,\,0.350)$. Finally $0.9\cdot0.362+0.6\cdot0.288+0.01\cdot0.350=0.502$.
+:::
+
+In a chain $X_1\to\dots\to X_n$ with $k$ values each, elimination takes about $nk^2$ steps instead of $k^n$. In general, the cost is $k$ to the power of the largest group of variables that ever appears together in one table. The smallest possible value over all orders (minus one) is the **treewidth** of the graph. It is 1 for trees, and about $n$ for a grid of $n\times n$. So trees are easy and grids are hard. In the general case, exact inference is NP-hard ([Cooper, 1990](https://doi.org/10.1016/0004-3702\(90\)90060-D)), and we need sampling (chapter 22) or approximations (chapter 23).
+
+### Seeing is not doing
+
+**The idea.** People who carry umbrellas get wet more often. Taking away their umbrellas won't make them drier. $P(\text{wet}\mid\text{umbrella})$ describes what we *see*. What happens if we *act* is another distribution, written $P(\text{wet}\mid do(\text{umbrella}))$.
+
+:::formula[Intervention: cut the arrows into X]
+$$
+\begin{aligned}&P(\dots\mid do(X=x))\\&\quad =\prod_{i:\,X_i\ne X}P(X_i\mid\text{Pa}(X_i))\Big|_{X=x}\end{aligned}
+$$
+:::
+
+If I set $X$ by hand, its usual causes no longer matter. So its factor $P(X\mid\text{Pa}(X))$ disappears. All others stay. This only works if the arrows are causal. It is the point where a graph becomes more than a way of storing a table.
+
+:::derive[The adjustment formula]
+Let $Z$ influence both the treatment $X$ and the result $Y$: $Z\to X$, $Z\to Y$, $X\to Y$. Observing gives
+
+$$
+P(y\mid x)=\sum_zP(y\mid x,z)\,P(z\mid x)
+$$
+
+Intervening removes the factor $P(x\mid z)$:
+
+$$
+P(y\mid do(x))=\sum_zP(y\mid x,z)\,P(z)
+$$
+
+The only difference is the weight: $P(z\mid x)$ or $P(z)$. In the first, those who *chose* the treatment count. In the second, everyone does.
+:::
+
+**Real numbers.** A [study from 1986](https://doi.org/10.1136/bmj.292.6524.879) compared two treatments for kidney stones:
+
+| | Open surgery | Through the skin |
+|---|---|---|
+| Small stones | **81 of 87 (93%)** | 234 of 270 (87%) |
+| Large stones | **192 of 263 (73%)** | 55 of 80 (69%) |
+| All | 273 of 350 (78%) | **289 of 350 (83%)** |
+
+Surgery is better for small stones, *and* for large stones, but worse overall? This is **Simpson's paradox**. Doctors chose surgery for the difficult cases. The size of the stone is a common cause. Adjusted with $P(\text{small})=\frac{357}{700}=0.51$, surgery gets $0.51\cdot0.931+0.49\cdot0.730=0.833$, and the other method $0.779$. If you had to choose a treatment for a patient of unknown stone size, the adjusted numbers are the right ones.
+
+::viz{name=d19-doing}
+
+No statistical test can tell you *whether* to adjust. If $Z$ were a consequence of the treatment, adjusting would be wrong. The graph decides, and the graph comes from knowledge, or from experiments in which chance chooses $X$.
+
+### Learning the tables, and the structure
+
+:::derive[The likelihood falls apart]
+With complete data, the log-likelihood is a sum over nodes, and each table can be learnt on its own:
+
+$$
+\ln P(\text{data})=\sum_i\sum_{n}\ln P\big(x_i^{(n)}\mid\text{pa}_i^{(n)}\big)
+$$
+
+The best table is simply the counted share (use a Lagrange multiplier for the condition that rows add up to 1). Insert it, with $N$ examples:
+
+$$
+\ln P=N\sum_iI(X_i;\text{Pa}(X_i))-N\sum_iH(X_i)
+$$
+
+$I$ is the mutual information and $H$ the entropy, both measured on the data. Only the first sum depends on the graph.
+:::
+
+Two consequences. More arrows never lower the likelihood, so it always prefers the complete graph. We need a penalty, for instance $\frac{\ln N}2$ per free number (BIC). And if each node may have at most one parent, the best graph is the **spanning tree with the largest total mutual information** ([Chow and Liu, 1968](https://doi.org/10.1109/TIT.1968.1054142)), found in no time. With two or more parents per node, finding the best graph is NP-hard.
+
+```python
+import numpy as np
+from itertools import product, combinations
+nodes = range(3); pairs = [(a, b) for a in nodes for b in nodes if a != b]
+def acyclic(E):
+    left = set(nodes)
+    while left:
+        free = [v for v in left if not any(b == v and a in left for a, b in E)]
+        if not free: return False
+        left -= set(free)
+    return True
+dags = [E for r in range(4) for E in combinations(pairs, r) if acyclic(E)]
+def signature(E):                                          # connections and v-structures
+    skel = frozenset(frozenset(e) for e in E)
+    v = frozenset((frozenset((a, c)), b) for a, b in E for c, d in E if b == d and a != c and frozenset((a, c)) not in skel)
+    return skel, v
+assert len(dags) == 25 and len({signature(E) for E in dags}) == 11
+
+ok = {("A", "small"): (81, 87), ("A", "large"): (192, 263), ("B", "small"): (234, 270), ("B", "large"): (55, 80)}
+n = {z: sum(ok[t, z][1] for t in "AB") / 700 for z in ("small", "large")}
+see = {t: sum(ok[t, z][0] for z in n) / sum(ok[t, z][1] for z in n) for t in "AB"}
+do = {t: sum(n[z] * ok[t, z][0] / ok[t, z][1] for z in n) for t in "AB"}
+print({t: (round(see[t], 3), round(do[t], 3)) for t in "AB"})            # the order turns round
+assert see["A"] < see["B"] and do["A"] > do["B"]
+```
+
+:::answer[Prove it yourself: X → M → Y, with a hidden common cause of X and Y. Can the effect of X on Y still be found?]
+Yes, although we can't adjust for the hidden cause. The effect of $X$ on $M$ isn't confounded: $P(m\mid do(x))=P(m\mid x)$. The effect of $M$ on $Y$ is confounded only through $X$, so adjust for $X$: $P(y\mid do(m))=\sum_{x'}P(y\mid m,x')P(x')$. Chain the two:
+
+$$
+\begin{aligned}&P(y\mid do(x))\\&\quad =\sum_mP(m\mid x)\sum_{x'}P(y\mid m,x')P(x')\end{aligned}
+$$
+
+This is Pearl's *front-door formula*. Everything on the right can be measured by watching alone.
+:::
 
 ## Common mistakes
 

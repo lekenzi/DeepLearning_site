@@ -139,6 +139,18 @@ Attention for translation was introduced by [Bahdanau, Cho and Bengio (2014)](ht
 [Luong and colleagues (2015)](https://arxiv.org/abs/1508.04025) compared simpler scores, such as the plain dot product $s^\top h_j$ or $s^\top W_ah_j$. They need no tanh and are quick to compute for many words at once. The transformer in chapter 18 uses a dot product.
 :::
 
+:::slow[follow the sizes]
+Take 5 input words, encoder states with 4 numbers and decoder states with 3 numbers. The scoring network has 6 hidden units. For **one** output word:
+
+1. $U_as_{t-1}$: a $6\times3$ matrix times 3 numbers gives **6 numbers**.
+2. $W_ah_j$: a $6\times4$ matrix times 4 numbers gives **6 numbers**. Both can now be added.
+3. $v^\top\tanh(\dots)$ gives **1 number**: the score $e_{jt}$ of input word $j$.
+4. Do this for all 5 input words: **5 scores**. The softmax turns them into 5 weights that add up to 1.
+5. The weighted average of 5 vectors with 4 numbers is **one vector with 4 numbers**, $c_t$.
+
+Two things follow. The number of parameters is $6\times3+6\times4+6=48$, however long the sentence is. And $c_t$ always has the same size, so the decoder never notices whether the input had 5 words or 50. Only *one* thing has changed compared with a fixed summary: it is computed anew for each output word.
+:::
+
 ### Attention over pictures
 
 A sentence has one encoder state for each word. A picture has only one vector $\text{fc}_7$, without any places. So we go back one step: to the last convolutional layers. In VGG-16 they give a volume of $14\times14\times512$. That is $196$ **places**, each with a vector of 512 numbers. The decoder can pay attention to these places just as it did to words.
@@ -233,6 +245,129 @@ def bleu(out, ref):
 
 print(round(bleu("the cat is on the".split(), "the cat is on the mat".split()), 3))   # 0.819
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+Why a softmax, of all functions? What is attention from a statistician's point of view? And why do small errors of a decoder add up so badly?
+
+### Softmax is the best compromise between greed and caution
+
+**The idea.** You must spread one unit of attention over $T$ words with the scores $e_j$. Pure greed puts everything on the best one. Pure caution spreads it evenly. Reward caution with a little entropy, and the best compromise is exactly the softmax.
+
+:::derive[An optimisation problem with softmax as its solution]
+Maximise over all distributions $\alpha$
+
+$$
+\begin{aligned}&J(\alpha)=\sum_j\alpha_je_j+\tau H(\alpha),\\& H(\alpha)=-\sum_j\alpha_j\ln\alpha_j\end{aligned}
+$$
+
+Let $\alpha^*_j=e^{e_j/\tau}/S$ with $S=\sum_me^{e_m/\tau}$. Then $e_j=\tau\ln\alpha^*_j+\tau\ln S$. Insert this:
+
+$$
+\begin{aligned}J(\alpha)&=\tau\ln S+\tau\sum_j\alpha_j\ln\frac{\alpha^*_j}{\alpha_j}\\&=\tau\ln S-\tau\,\text{KL}(\alpha\|\alpha^*)\end{aligned}
+$$
+
+A KL divergence is never negative, and it is 0 only for $\alpha=\alpha^*$. So the softmax is the unique best solution, and the best value is $\tau\ln S$. $\blacksquare$
+:::
+
+The value $\tau\ln\sum_je^{e_j/\tau}$ is a **soft maximum**. It lies between $\max_je_j$ and $\max_je_j+\tau\ln T$. For $\tau\to0$ it becomes the maximum, and attention becomes a hard choice. The same formula rules thermodynamics (chapter 21), and its proof is the proof of the ELBO in chapter 23 in other clothes.
+
+**Its derivative** is $\frac{\partial\alpha_i}{\partial e_j}=\frac1\tau\alpha_i([i=j]-\alpha_j)$. If one weight is close to 1, all entries are close to 0. So attention that is too sharp stops learning. That is the reason for the factor $\sqrt{d_k}$ in chapter 18.
+
+### Attention is kernel regression
+
+**The idea.** You know pairs $(h_j,v_j)$ and want the value at a new place $q$. An old method from 1964 (Nadaraya and Watson): take the average of all values, weighted by how close $h_j$ is to $q$.
+
+$$
+\hat v(q)=\frac{\sum_jk(q,h_j)\,v_j}{\sum_mk(q,h_m)}
+$$
+
+With the Gaussian kernel $k(q,h)=e^{-\lVert q-h\rVert^2/(2\tau)}$, expand the square: $-\frac1{2\tau}\lVert q-h_j\rVert^2=\frac{q^\top h_j}\tau-\frac{\lVert q\rVert^2}{2\tau}-\frac{\lVert h_j\rVert^2}{2\tau}$. The term with $\lVert q\rVert^2$ cancels in the fraction. If all $h_j$ have the same length, the last one cancels too, and
+
+$$
+\hat v(q)=\sum_j\text{softmax}_j\Big(\frac{q^\top h_j}\tau\Big)v_j
+$$
+
+That is dot-product attention. **So attention is a smooth look-up in a table.** The only new thing is that the network *learns* where to put the keys and the queries. The temperature plays the role of the bandwidth: too small, and one single neighbour decides; too large, and everything is averaged away.
+
+::viz{name=d17-kernel}
+
+### Hard attention, and how to learn from a random choice
+
+What if the decoder looks at just *one* place, drawn with the probabilities $\alpha$? Then there is nothing to differentiate. The result is a reward $r(j)$ for the place $j$, and we want the gradient of its expected value.
+
+:::derive[The score-function trick, or REINFORCE]
+$$
+\begin{aligned}\nabla\,\mathbb E_{j\sim\alpha}[r(j)]&=\sum_jr(j)\,\nabla\alpha_j\\&=\sum_j\alpha_j\,r(j)\,\nabla\ln\alpha_j\\&=\mathbb E_{j\sim\alpha}\big[r(j)\,\nabla\ln\alpha_j\big]\end{aligned}
+$$
+
+We used $\nabla\alpha=\alpha\nabla\ln\alpha$. Now it is an average, so one draw gives an unbiased estimate: *make the choice more likely in proportion to its reward*.
+
+**Subtract a baseline.** Since $\mathbb E[\nabla\ln\alpha_j]=\sum_j\nabla\alpha_j=\nabla1=0$, any constant $b$ may be subtracted from $r$ without changing the average. A good $b$, such as the mean reward, reduces the noise a great deal.
+:::
+
+[Xu and colleagues (2015)](https://arxiv.org/abs/1502.03044) trained both kinds for captions. Hard attention scored slightly better, but the noisy gradient makes it harder to train. Soft attention replaces $\mathbb E[r(h_j)]$ by $r(\mathbb E[h_j])$, which is exact only if $r$ is linear. We'll compare this estimator with a better one in chapter 23.
+
+### Why small mistakes grow
+
+Exposure bias can be put into numbers.
+
+:::derive[Errors add up quadratically]
+Suppose the decoder, on inputs like those in training, makes a mistake with probability $\epsilon$ per step. After its first mistake it is in a situation it has never seen. In the worst case, everything after that is wrong as well.
+
+Step $t$ can only be affected if a mistake occurred among the first $t$ steps, which has a probability of at most $t\epsilon$. The expected number of wrong steps is therefore at most
+
+$$
+\sum_{t=1}^Tt\epsilon=\epsilon\,\frac{T(T+1)}2
+$$
+
+If the model could recover from its mistakes, it would only be about $\epsilon T$.
+:::
+
+With $\epsilon=0.02$ and $T=20$, a third of all sentences contains at least one mistake ($1-0.98^{20}=0.332$). The bound grows with the *square* of the length. This argument comes from imitation learning ([Ross and Bagnell, 2010](https://proceedings.mlr.press/v9/ross10a.html)), and so does the remedy: let the model act during training, and show it the right continuation from *its own* states. The good news: large language models recover better than the worst case.
+
+### Is the most likely sentence the best one?
+
+Surprisingly, no. [Stahlberg and Byrne (2019)](https://arxiv.org/abs/1908.10090) searched translations *exactly*. For more than half of the sentences, the most likely output of their model was the **empty sentence**. Every real translation spreads its probability over many similar wordings, but there is only one empty sentence. So a wide beam can make translations worse, and part of the success of beam search is that it searches badly.
+
+A different goal is **minimum Bayes risk**. Draw many candidates, and take the one that is on average most similar to all others:
+
+$$
+\hat y=\arg\max_{y}\;\mathbb E_{y'\sim P}\big[\text{similarity}(y,y')\big]
+$$
+
+It doesn't ask "which single sentence is the most likely?" It asks "which sentence do most plausible sentences agree with?" That is the difference between the mode and the centre of a distribution.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+softmax = lambda e: np.exp(e - e.max()) / np.exp(e - e.max()).sum()
+e, tau = rng.normal(size=5), 0.7
+J = lambda a: a @ e - tau * (a @ np.log(a))
+a = softmax(e / tau); soft = tau * np.log(np.exp(e / tau).sum())
+assert np.isclose(J(a), soft) and all(J(rng.dirichlet(np.ones(5))) <= soft for _ in range(2000))
+assert e.max() <= soft <= e.max() + tau * np.log(5)
+
+H = rng.normal(size=(6, 8)); H /= np.linalg.norm(H, axis=1, keepdims=True); q = rng.normal(size=8)
+k = np.exp(-((q - H)**2).sum(1) / (2 * tau))               # kernel regression is attention
+assert np.allclose(k / k.sum(), softmax(H @ q / tau))
+
+r = np.array([5.0, 5.5, 4.0, 6.0, 5.2]); p = softmax(e)    # REINFORCE, with and without baseline
+true = p * r - p * (p @ r)                                 # exact gradient for the scores
+j = rng.choice(5, 200000, p=p); G = np.eye(5)[j] - p
+plain, base = r[j, None] * G, (r[j] - p @ r)[:, None] * G
+assert np.allclose(plain.mean(0), true, atol=0.05) and np.allclose(base.mean(0), true, atol=0.01)
+print(plain.var(0).sum().round(2), base.var(0).sum().round(2))          # same mean, far less noise
+assert base.var(0).sum() < plain.var(0).sum() / 10
+```
+
+:::answer[Prove it yourself: which baseline b gives the least noise?]
+For one component write $G=\partial\ln\alpha_j$ and minimise $\mathbb E[(r-b)^2G^2]$ (the mean doesn't depend on $b$). The derivative is $-2\,\mathbb E[(r-b)G^2]=0$, so $b=\frac{\mathbb E[rG^2]}{\mathbb E[G^2]}$: an average of the reward, weighted by $G^2$. The plain mean reward is close to this and much easier to estimate.
+:::
 
 ## Common mistakes
 

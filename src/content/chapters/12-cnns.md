@@ -128,6 +128,22 @@ Everything else stays the same, including backpropagation. The only new thing: a
 The receptive field of a unit is the part of the picture that can influence it. A $3\times3$ filter sees $3\times3$ pixels. A second $3\times3$ layer on top sees $5\times5$, a third one $7\times7$. Strides and pooling make it grow much faster.
 :::
 
+:::slow[a convolution is a matrix with repeated numbers]
+Take an input of 5 numbers, $x=(2,4,4,1,0)$, and the filter $(1,0,-1)$.
+
+1. **Slide it.** $2-4=-2$, then $4-1=3$, then $4-0=4$. The output is $(-2,3,4)$.
+2. **Write the same as a matrix:**
+
+$$
+\begin{bmatrix}1&0&-1&0&0\\0&1&0&-1&0\\0&0&1&0&-1\end{bmatrix}\begin{bmatrix}2\\4\\4\\1\\0\end{bmatrix}=\begin{bmatrix}-2\\3\\4\end{bmatrix}
+$$
+
+3. **Compare with a fully connected layer.** That would have 15 free numbers here. The convolution fixes 6 of them at zero (*sparse connections*) and lets the other 9 share just 3 values (*shared weights*).
+4. **The way back** multiplies by the transpose. Look at column 3: input 3 sends its value to all three outputs, so its gradient is a sum of three parts. And because each weight appears in three rows, its gradient is a sum over three positions.
+
+So everything from chapter 4 still holds. Nothing new has to be derived.
+:::
+
 ### Pooling
 
 A pooling layer makes the feature maps smaller. **Max pooling** keeps the largest value in each window, **average pooling** the mean. It works on each map separately and has nothing to learn. The usual choice is a $2\times2$ window with stride 2. A small shift of the pattern then often leaves the output unchanged.
@@ -284,6 +300,135 @@ E = np.zeros_like(K); E[1, 2, 0, 1] = 1e-5
 L = lambda K: 0.5 * np.sum(conv2d(x, K, b) ** 2)
 assert np.isclose(g[1, 2, 0, 1], (L(K + E) - L(K - E)) / 2e-5)
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+Why exactly convolution? What does a filter do to an image, seen as waves? How much of its receptive field does a unit really use? And why does a sum in a ResNet change everything?
+
+### Convolution is the only choice
+
+**The idea.** We want this: if the picture moves, the feature map moves with it, and nothing else changes. This property is called **translation equivariance**. Ask for it, together with linearity, and there is no freedom left. The layer *must* be a convolution.
+
+:::derive[From symmetry to weight sharing]
+Take a signal with $n$ values on a ring, so that shifting is always possible. Let $T$ shift by one place: $(Tx)_i=x_{i-1}$. Let the layer be any matrix $A$. Equivariance means
+
+$$
+A\,T=T\,A
+$$
+
+Compare the entries. $(AT)_{ij}=A_{i,j+1}$ and $(TA)_{ij}=A_{i-1,j}$. So $A_{i,j+1}=A_{i-1,j}$, or
+
+$$
+A_{i+1,j+1}=A_{ij}
+$$
+
+Along each diagonal, all entries are equal. So $A_{ij}$ depends only on $i-j$: there is one vector $w$ with $A_{ij}=w_{i-j}$, and
+
+$$
+(Ax)_i=\sum_jw_{i-j}\,x_j
+$$
+
+That is a convolution. The other direction is clear: every convolution commutes with shifts. $\blacksquare$
+:::
+
+So weight sharing isn't a trick for saving memory. It is what the symmetry of the problem demands. The recipe works for other symmetries, too. Ask for equivariance under rotations, and you get other forms of sharing. Ask for equivariance under *reordering* the inputs, and you arrive at self-attention without position vectors (chapter 18).
+
+Two limits. Pooling and strides break the symmetry: a shift by one pixel can change the result. And padding with zeros tells the network where the edge is, so real CNNs do know something about positions.
+
+### What a filter does to waves
+
+**The idea.** Send a pure wave into a convolution, and the same wave comes out, only stronger or weaker and shifted. So waves are the eigenvectors of every convolution, and a filter is fully described by one factor per frequency.
+
+:::derive[Waves are eigenvectors]
+Let $x_j=e^{i\omega j}$. Then
+
+$$
+\begin{aligned}(w*x)_i&=\sum_aw_a\,e^{i\omega(i-a)}\\&=\underbrace{\Big(\sum_aw_ae^{-i\omega a}\Big)}_{\hat w(\omega)}e^{i\omega i}\end{aligned}
+$$
+
+So $x$ is an eigenvector with the eigenvalue $\hat w(\omega)$, the Fourier transform of the filter.
+:::
+
+**Examples** in one dimension:
+- Blur $\frac13(1,1,1)$: $\hat w=\frac13(1+2\cos\omega)$. It is 1 for slow waves and $-\frac13$ for the fastest. It lets slow waves pass.
+- Edge filter $(1,-2,1)$: $\hat w=2\cos\omega-2$. It is 0 for a constant area and $-4$ for the fastest wave. It lets fast waves pass.
+
+Three consequences. All convolutions share the same eigenvectors, so on a ring they commute. The largest factor $\max_\omega\lvert\hat w(\omega)\rvert$ is the largest singular value of the layer, which matters for exploding signals. And with **stride 2** every second value is thrown away. Then waves faster than $\omega=\frac\pi2$ can't be told apart from slower ones: they appear as false patterns. This is called **aliasing**. [Zhang (2019)](https://arxiv.org/abs/1904.11486) blurs before each stride and gets networks that react more calmly to shifts.
+
+### The receptive field is mostly unused
+
+**The idea.** A unit after twenty $3\times3$ layers sees $41\times41$ pixels in theory. But the pixel in the middle reaches it along millions of paths, the corner pixel along just one. So the influence is a bell curve, much narrower than the theoretical field.
+
+:::derive[Count the paths with the central limit theorem]
+Take a linear network in one dimension with equal weights, filter width $k$ and $n$ layers. The influence of a pixel at distance $d$ is the share of paths that end at $d$. A path is a sum of $n$ independent steps, each uniform on $-\frac{k-1}2,\dots,\frac{k-1}2$. Such a step has the variance $\frac{k^2-1}{12}$. For many layers the sum is nearly normal, with standard deviation
+
+$$
+\text{sd}=\sqrt{\frac{n(k^2-1)}{12}}
+$$
+
+The theoretical radius is $\frac{n(k-1)}2$. So the share that is really used falls like $\frac1{\sqrt n}$.
+:::
+
+For $k=3$ and $n=20$ the radius is 20 pixels, but the standard deviation only 3.7. [Luo and colleagues (2017)](https://arxiv.org/abs/1701.04128) measured this in real networks. They also found that training widens the field. Strides, pooling and dilated filters widen it much faster than depth alone.
+
+::viz{name=d12-field}
+
+### The way back through a convolution
+
+Write a convolution as a matrix, $y=Cx$. Then the gradient goes back as $\nabla_x=C^\top\nabla_y$. Multiplying by $C^\top$ spreads each output value over the patch it came from, with the filter as weights. This operation is used on its own to *enlarge* maps, as the **transposed convolution** in U-Net and DCGAN (chapter 25). Its size is the formula of this chapter turned round:
+
+$$
+W_1=(W_2-1)\,S-2P+F
+$$
+
+It isn't an inverse. It has the shape of one, but $C^\top C\ne I$. If $F$ isn't a multiple of $S$, some pixels get more contributions than others, which shows as a chessboard pattern.
+
+### ResNet: many short networks, or one long flow
+
+Two views explain why shortcuts work so well.
+
+**View 1: a crowd of paths.** Multiply out three blocks without their non-linearities:
+
+$$
+\begin{aligned}&(I+F_3)(I+F_2)(I+F_1)\\&\quad =I+F_1+F_2+F_3+F_2F_1+\dots\end{aligned}
+$$
+
+With $L$ blocks there are $2^L$ paths, and $\binom Lj$ of them pass through $j$ blocks. The typical path has length $L/2$. But long paths carry tiny gradients. [Veit and colleagues (2016)](https://arxiv.org/abs/1605.06431) measured a ResNet with 54 blocks, and nearly all of the gradient came from paths with 5 to 17 blocks. Deleting a single block hardly hurt. In VGG, deleting one layer destroys the network. So a ResNet behaves a little like an ensemble of shallower networks.
+
+**View 2: a flow.** Read $h_{l+1}=h_l+F(h_l)$ as a small step in time:
+
+$$
+\begin{aligned}&\frac{h(t+\Delta)-h(t)}\Delta=f(h(t),t)\\&\longrightarrow\quad\dot h=f(h,t)\end{aligned}
+$$
+
+A ResNet is Euler's method for a differential equation. With infinitely many thin layers you get a **neural ODE** ([Chen and colleagues, 2018](https://arxiv.org/abs/1806.07366)). A solver chooses the number of steps, and the gradient comes from the adjoint method of chapter 4, which here runs backwards in time and needs no stored activations. One consequence: solutions of such an equation never cross, so a flow can't turn a disc inside out unless it is given additional dimensions.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+n = 16; w = rng.normal(size=n)
+A = np.array([[w[(i - j) % n] for j in range(n)] for i in range(n)])
+T = np.roll(np.eye(n), 1, axis=0)
+assert np.allclose(A @ T, T @ A)                           # moves with the input
+for k in range(n):                                         # waves are eigenvectors
+    x = np.exp(2j * np.pi * k * np.arange(n) / n)
+    assert np.allclose(A @ x, np.fft.fft(w)[k] * x)
+assert np.isclose(np.linalg.norm(A, 2), np.abs(np.fft.fft(w)).max())
+
+k, layers, f = 3, 20, np.ones(1)                           # effective receptive field
+for _ in range(layers): f = np.convolve(f, np.ones(k) / k)
+d = np.arange(len(f)) - len(f) // 2
+print(len(f), round(np.sqrt(f @ d**2), 2))                 # 41 wide, but a spread of only 3.65
+assert np.isclose(f @ d**2, layers * (k**2 - 1) / 12) and f[np.abs(d) <= 8].sum() > 0.97
+```
+
+:::answer[Prove it yourself: can a linear equivariant layer map to a single number without losing the position?]
+Let the output be *invariant*: $a^\top Tx=a^\top x$ for all $x$. Then $a_{j+1}=a_j$, so all weights are equal, and the only invariant linear map is the sum (or the average). It keeps nothing of the position, and also nothing of the arrangement. That is **global average pooling**, as in GoogLeNet. So everything about shape has to be recognised *before* it, by equivariant and non-linear layers.
+:::
 
 ## Common mistakes
 

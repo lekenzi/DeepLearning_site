@@ -137,6 +137,22 @@ $$
 So the critical points are the eigenvectors. At an eigenvector, $x^\top Ax=\lambda x^\top x=\lambda$. The maximum is the largest eigenvalue, and the minimum is the smallest.
 :::
 
+:::slow[what does $p^\top\Sigma p$ mean?]
+This expression appears everywhere below, so look at it once with numbers. Let $\Sigma=\begin{bmatrix}2&1\\1&2\end{bmatrix}$. Both features have variance 2, and they tend to rise together.
+
+1. **Project the data on a direction $p$.** Each example becomes one number, $x^\top p$.
+2. **The variance of these numbers** (for centred data) is the average of $(x^\top p)^2=p^\top xx^\top p$. Pull $p$ out of the average, and $p^\top\Sigma p$ is left. So it is simply *the variance seen in direction $p$*.
+3. **Try three directions of length 1:**
+
+| Direction $p$ | $p^\top\Sigma p$ |
+|---|---|
+| $(1,0)$ | 2 |
+| $\frac1{\sqrt2}(1,1)$ | 3 |
+| $\frac1{\sqrt2}(1,-1)$ | 1 |
+
+4. **Compare with the eigenvalues.** They are 3 and 1, with exactly these last two directions as eigenvectors. No other direction gives more than 3 or less than 1. And $3+1=2+2$: turning the axes only divides the total variance differently.
+:::
+
 This small result is the heart of PCA.
 
 ## Principal component analysis
@@ -294,6 +310,139 @@ X1 = X @ P[:, :1] @ P[:, :1].T              # keep one component, then rebuild
 err = ((X - X1) ** 2).sum(axis=1).mean()
 assert np.isclose(err, lam[1])              # error = the eigenvalue left out
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+PCA always gives an answer, even for pure noise. How do we know that the truncated SVD is really the best? When can we trust a principal component? And what is PCA as a probabilistic model?
+
+### Why nothing beats the truncated SVD
+
+**The idea.** A matrix of rank $k$ is blind in all but $k$ directions. But $A$ has $k+1$ directions in which it stretches by at least $\sigma_{k+1}$. So there is one direction that the simple matrix can't see and in which $A$ is still large.
+
+:::derive[Eckart and Young, for the largest error]
+Let $B$ be any matrix of rank $k$, and measure the error by $\lVert A-B\rVert_2$, the largest factor by which $A-B$ stretches a vector.
+
+The vectors with $Bx=0$ form a space of dimension at least $n-k$. The first $k+1$ right singular vectors $v_1,\dots,v_{k+1}$ of $A$ span a space of dimension $k+1$. Together that is more than $n$, so the two spaces share a unit vector $x=\sum_{i\le k+1}c_iv_i$. For this $x$:
+
+$$
+\begin{aligned}\lVert(A-B)x\rVert^2&=\lVert Ax\rVert^2=\sum_{i\le k+1}\sigma_i^2c_i^2\\&\ge\sigma_{k+1}^2\sum_ic_i^2=\sigma_{k+1}^2\end{aligned}
+$$
+
+So every $B$ of rank $k$ has an error of at least $\sigma_{k+1}$. The truncated SVD has exactly this error. $\blacksquare$
+:::
+
+:::derive[The same for the sum of squares]
+The argument above also shows a general rule (Weyl): $\sigma_{i+j-1}(X+Y)\le\sigma_i(X)+\sigma_j(Y)$. Use it with $X=A-B$, $Y=B$ and $j=k+1$. Since $B$ has rank $k$, $\sigma_{k+1}(B)=0$, and
+
+$$
+\sigma_{i+k}(A)\le\sigma_i(A-B)
+$$
+
+Square and add up over $i$:
+
+$$
+\begin{aligned}\lVert A-B\rVert_F^2&=\sum_i\sigma_i(A-B)^2\\&\ge\sum_{i>k}\sigma_i(A)^2\qquad\blacksquare\end{aligned}
+$$
+:::
+
+### Eigenvalues of pure noise
+
+**The idea.** Take data with no structure at all: $n$ independent features, each with variance 1. The true covariance matrix is $I$, and all its eigenvalues are 1. But compute them from $m$ examples, and they spread out. Some directions *look* important purely by chance.
+
+How far do they spread? For large $m$ and $n$ with the ratio $\gamma=n/m$, the answer doesn't depend on luck any more. The eigenvalues fill exactly one interval:
+
+:::formula[Marchenko–Pastur law, for noise with variance 1]
+$$
+\begin{aligned}\lambda_\pm&=(1\pm\sqrt\gamma)^2\\\rho(\lambda)&=\frac{\sqrt{(\lambda_+-\lambda)(\lambda-\lambda_-)}}{2\pi\gamma\lambda}\end{aligned}
+$$
+:::
+
+With 100 features and 400 examples, $\gamma=0.25$, and the eigenvalues run from 0.25 to 2.25. The largest "component" seems to have nine times the variance of the smallest, and all of it is noise. **A scree plot without this comparison can fool you.**
+
+::viz{name=d7-noise}
+
+### When is a real signal visible?
+
+Now add one true direction $u$, along which the variance is $1+\theta$. Is the first principal component close to $u$? There is a sharp threshold ([Baik, Ben Arous and Péché, 2005](https://arxiv.org/abs/math/0403022)):
+
+- **$\theta\le\sqrt\gamma$:** the largest eigenvalue stays at the edge of the noise, and the first component has practically nothing to do with $u$. PCA is blind.
+- **$\theta>\sqrt\gamma$:** one eigenvalue leaves the crowd. In the limit
+
+$$
+\begin{aligned}\lambda_1&=(1+\theta)\Big(1+\frac\gamma\theta\Big)\\(p_1^\top u)^2&=\frac{1-\gamma/\theta^2}{1+\gamma/\theta}\end{aligned}
+$$
+
+Two lessons. The variance is **overestimated**, by the factor $1+\gamma/\theta$. And the direction is never exactly right: with $\gamma=0.25$ and $\theta=1$, the squared cosine is $0.75/1.25=0.6$. The remedy is always the same: more examples per feature.
+
+### Two components with nearly equal variance
+
+:::derive[Why close eigenvalues give unstable directions]
+Disturb a symmetric matrix $\Sigma$ by a small $E$, and look for the new first eigenvector $p_1+\delta$, with $\delta=\sum_{j>1}c_jp_j$. Keep only first-order terms of $(\Sigma+E)(p_1+\delta)=(\lambda_1+\epsilon)(p_1+\delta)$ and multiply by $p_j^\top$:
+
+$$
+\lambda_jc_j+p_j^\top Ep_1=\lambda_1c_j\;\Rightarrow\;c_j=\frac{p_j^\top Ep_1}{\lambda_1-\lambda_j}
+$$
+:::
+
+The error of the direction is *noise divided by the gap*. If $\lambda_1\approx\lambda_2$, the two components can turn freely in their common plane, and another sample gives other directions. The *plane* is still stable. So interpret single components only if their eigenvalues are clearly separated. (The Davis–Kahan theorem is the version without "small".)
+
+### PCA as a model of the data
+
+**The idea.** Suppose each point is made by drawing a few hidden numbers, mapping them linearly, and adding equal noise in all directions. Find the most likely such model, and PCA falls out:
+
+$$
+\begin{aligned}&z\sim\mathcal N(0,I_k),\\& x=Wz+\mu+\varepsilon,\\&\varepsilon\sim\mathcal N(0,\sigma^2I)\end{aligned}
+$$
+
+Then $x$ is normal with the covariance $C=WW^\top+\sigma^2I$. [Tipping and Bishop (1999)](https://doi.org/10.1111/1467-9868.00196) solved the maximum-likelihood problem:
+
+$$
+\begin{aligned}W&=P_k(\Lambda_k-\sigma^2I)^{1/2}R\\\sigma^2&=\frac1{n-k}\sum_{j>k}\lambda_j\end{aligned}
+$$
+
+$P_k$ holds the first $k$ principal directions, $\Lambda_k$ their variances, and $R$ is any rotation.
+
+:::derive[Where the solution comes from, along one axis]
+Suppose the axes of $C$ are those of the sample covariance. Along axis $j$ the model has the variance $c_j$ and the data has $\lambda_j$. The log-likelihood per example contains
+
+$$
+-\tfrac12\Big(\log c_j+\frac{\lambda_j}{c_j}\Big)
+$$
+
+It is largest at $c_j=\lambda_j$. For the $k$ axes with a column in $W$ we can reach that: $w_j^2+\sigma^2=\lambda_j$, so $w_j=\sqrt{\lambda_j-\sigma^2}$. All other axes must share one variance $\sigma^2$, and the best compromise is their mean.
+:::
+
+What do we gain over plain PCA? A probability for each point (so we can spot outliers), a way to handle missing values, and a way to choose $k$ by likelihood on test data. Make the map $Wz$ non-linear, and you get the variational autoencoder of chapter 23.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+n, m, th = 500, 2000, 1.0; g = n / m
+X = rng.normal(size=(m, n))
+lam = np.linalg.eigvalsh(X.T @ X / m)
+print(lam[[0, -1]].round(2), ((1 - g**.5)**2, (1 + g**.5)**2))          # close to 0.25 and 2.25
+assert abs(lam[-1] - 2.25) < 0.08 and abs(lam[0] - 0.25) < 0.03
+
+X[:, 0] *= np.sqrt(1 + th)                                 # one true direction, e_1
+l, P = np.linalg.eigh(X.T @ X / m)
+assert abs(l[-1] - (1 + th) * (1 + g / th)) < 0.15         # 2.5, and not the true 2
+assert abs(P[0, -1]**2 - (1 - g / th**2) / (1 + g / th)) < 0.08         # 0.6, and not 1
+
+A = rng.normal(size=(8, 6)); U, s, Vt = np.linalg.svd(A); k = 2
+best = np.linalg.norm(A - (U[:, :k] * s[:k]) @ Vt[:k])
+for _ in range(500):                                       # nothing of rank 2 is closer
+    B = rng.normal(size=(8, k)) @ rng.normal(size=(k, 6))
+    B *= np.sum(A * B) / np.sum(B * B)
+    assert np.linalg.norm(A - B) >= best and np.linalg.norm(A - B, 2) >= s[k] - 1e-9
+```
+
+:::answer[Prove it yourself: why do the noise eigenvalues include exact zeros when n > m?]
+$\frac1mX^\top X$ is $n\times n$, but its rank is at most $m$. So at least $n-m$ eigenvalues are exactly 0. There are directions in which the data doesn't vary at all, and the sample claims with total certainty something it has never measured. That is why the inverse of a sample covariance is useless when $n\ge m$, and why one adds $\alpha I$ to it (chapter 9).
+:::
 
 ## Common mistakes
 

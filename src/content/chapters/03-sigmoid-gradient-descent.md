@@ -105,6 +105,20 @@ $$
 For a fixed length of $u$, this is lowest when $\cos\beta=-1$, so $\beta=180°$. **Move directly against the gradient.**
 :::
 
+:::slow[how good is the straight-line prediction?]
+Take $\mathscr L(w)=w^2$ and stand at $w=3$. The loss is 9 and the slope is 6. Walk to the left by $\eta$.
+
+| $\eta$ | Predicted: $9-6\eta$ | True: $(3-\eta)^2$ | Error |
+|---|---|---|---|
+| 1 | 3 | 4 | 1 |
+| 0.1 | 8.4 | 8.41 | 0.01 |
+| 0.01 | 8.94 | 8.9401 | 0.0001 |
+
+The predicted gain shrinks with $\eta$, but the error shrinks with $\eta^2$. So for a small step the prediction is nearly perfect, and we may trust it when we choose the direction.
+
+**And the direction?** Suppose the gradient is $(3,4)$, with length 5. Compare three unit steps: along $-w_1$ the slope is $-3$, along $-w_2$ it is $-4$, and along $-(3,4)/5$ it is $-\frac{9+16}5=-5$. The steepest way down uses both axes, each in proportion to its own slope.
+:::
+
 :::formula[Gradient descent]
 $$
 \begin{aligned}w_{t+1}&=w_t-\eta\,\nabla w_t&\nabla w_t&=\frac{\partial\mathscr L}{\partial w}\Big|_{w_t,b_t}\\b_{t+1}&=b_t-\eta\,\nabla b_t&\nabla b_t&=\frac{\partial\mathscr L}{\partial b}\Big|_{w_t,b_t}\end{aligned}
@@ -221,6 +235,167 @@ This matters for classification too. If the right answer is "yes" inside some ir
 
 :::trap[What the theorem doesn't say]
 It says that good weights **exist**. It doesn't say how many neurons you need, that gradient descent will find the weights, or that the network will do well on new data. The number of towers can also grow exponentially with the number of inputs.
+:::
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+Three questions stayed open. How small must $\eta$ be? How many steps does it take? And what does the proof of universal approximation really look like?
+
+### How small must the learning rate be?
+
+**The idea.** The gradient tells the truth only at the point where you stand. If the slope can't change quickly, the information stays good for a while. So the allowed step depends on how fast the slope changes, not on how steep it is.
+
+Call the loss **$M$-smooth** if its gradient can't change faster than $M$ times the distance:
+
+$$
+\lVert\nabla\mathscr L(a)-\nabla\mathscr L(b)\rVert\le M\lVert a-b\rVert
+$$
+
+For a function with second derivatives, $M$ is the largest curvature, in absolute value, in any direction.
+
+:::derive[The descent lemma]
+Walk from $a$ to $b$ along a straight line, and add up the slope on the way:
+
+$$
+\begin{aligned}&\mathscr L(b)-\mathscr L(a)\\&\quad =\int_0^1\nabla\mathscr L\big(a+s(b-a)\big)^\top(b-a)\,ds\end{aligned}
+$$
+
+Replace the gradient on the way by the one at $a$. By smoothness the error is at most $Ms\lVert b-a\rVert$, so
+
+$$
+\begin{aligned}\mathscr L(b)\le{}&\mathscr L(a)+\nabla\mathscr L(a)^\top(b-a)\\&+\tfrac M2\lVert b-a\rVert^2\end{aligned}
+$$
+
+because $\int_0^1Ms\,ds=\frac M2$. Now let $b$ be one step of gradient descent, $b=a-\eta\nabla\mathscr L(a)$:
+
+$$
+\mathscr L(b)\le\mathscr L(a)-\eta\Big(1-\frac{\eta M}2\Big)\lVert\nabla\mathscr L(a)\rVert^2
+$$
+:::
+
+:::key[The safe range]
+The loss is guaranteed to fall for $0<\eta<\frac2M$. The guarantee is best at $\eta=\frac1M$, where each step gains at least $\frac1{2M}\lVert\nabla\mathscr L\rVert^2$.
+:::
+
+This is the exact version of "if $\eta$ is small enough". The Taylor argument from above only said "small".
+
+### How many steps does it take?
+
+It depends on what you may assume about the surface. All three results use $\eta=\frac1M$, and $\mathscr L^*$ is the lowest value.
+
+| Assumption | Guarantee after $T$ steps |
+|---|---|
+| only smooth | some step had $\lVert\nabla\mathscr L\rVert^2\le\frac{2M(\mathscr L_0-\mathscr L^*)}T$ |
+| also convex | $\mathscr L_T-\mathscr L^*\le\frac{M\lVert\theta_0-\theta^*\rVert^2}{2T}$ |
+| also $\lVert\nabla\mathscr L\rVert^2\ge2m(\mathscr L-\mathscr L^*)$ | $\mathscr L_T-\mathscr L^*\le\big(1-\frac mM\big)^T(\mathscr L_0-\mathscr L^*)$ |
+
+:::derive[The first and the last row]
+**First row.** Each step gains at least $\frac1{2M}\lVert\nabla\mathscr L_t\rVert^2$. All gains together can't exceed $\mathscr L_0-\mathscr L^*$. So the average of $\lVert\nabla\mathscr L_t\rVert^2$ is at most $\frac{2M(\mathscr L_0-\mathscr L^*)}T$, and the smallest is no larger than the average.
+
+**Last row.** The condition says that a high loss implies a steep slope: no plateaus. It is called the Polyak–Łojasiewicz condition. Insert it into the descent lemma:
+
+$$
+\begin{aligned}\mathscr L_{t+1}-\mathscr L^*&\le\mathscr L_t-\mathscr L^*-\tfrac1{2M}\lVert\nabla\mathscr L_t\rVert^2\\&\le\Big(1-\frac mM\Big)(\mathscr L_t-\mathscr L^*)\end{aligned}
+$$
+
+Apply it $T$ times.
+:::
+
+The ratio $\kappa=M/m$ is the **condition number**. In the last case about $\kappa\ln\frac1\epsilon$ steps give an accuracy of $\epsilon$. Chapter 5 shows how momentum turns $\kappa$ into $\sqrt\kappa$. Note what the first row says about real networks: only that the gradient becomes small. It could be a minimum, a saddle or a plateau.
+
+::viz{name=d3-rates}
+
+### Why classifiers prefer cross-entropy: a convex loss
+
+**The idea.** For one sigmoid neuron, cross-entropy gives a bowl without traps. Squared error gives a surface with plateaus. The second derivative shows it.
+
+:::derive[Two curvatures]
+Let $a=w^\top x$ and $f=\sigma(a)$, so $f'=f(1-f)$.
+
+**Cross-entropy.** $\frac{d\ell}{da}=f-y$, so $\frac{d^2\ell}{da^2}=f(1-f)>0$. For all weights together, the Hessian is
+
+$$
+\nabla^2\mathscr L=\sum_if_i(1-f_i)\,x_ix_i^\top
+$$
+
+For any vector $u$, $u^\top\nabla^2\mathscr L\,u=\sum_if_i(1-f_i)(u^\top x_i)^2\ge0$. The loss is convex.
+
+**Squared error.** $\frac{d\ell}{da}=(f-y)f(1-f)$. For $y=0$, differentiate $f^2(1-f)$:
+
+$$
+\frac{d^2\ell}{da^2}=f^2(1-f)(2-3f)
+$$
+
+For $f>\frac23$ this is **negative**. When the neuron is badly wrong, the surface bends the wrong way and flattens out. That is the plateau at $w=-2,b=-2$.
+:::
+
+Since $f(1-f)\le\frac14$, the cross-entropy also gives a safe learning rate: $M\le\frac14\lambda_{\max}\big(\sum_ix_ix_i^\top\big)$, where $\lambda_{\max}$ is the largest eigenvalue (chapter 7).
+
+### Universal approximation, the real proof
+
+The towers are a construction. Cybenko's proof is an argument by contradiction, and a beautiful one: *if some function could not be approximated, there would have to be an object that no sigmoid can see. There is none.*
+
+:::derive[Cybenko's proof in four steps]
+Let $K$ be the closed, bounded region, and $S$ the set of all finite sums $\sum_jc_j\sigma(w_j^\top x+b_j)$. Suppose some continuous function on $K$ can't be approximated by $S$.
+
+**1. A blind spot exists.** By the Hahn–Banach theorem there is then a linear functional that is 0 on all of $S$, but not 0 everywhere. By the Riesz theorem it is an integral against a signed measure $\mu\ne0$ (a distribution of positive and negative mass):
+
+$$
+\int_K\sigma(w^\top x+b)\,d\mu(x)=0\quad\text{for all }w,b
+$$
+
+**2. Make the sigmoid steep.** Replace $w,b$ by $\lambda w,\lambda b$, and let $\lambda\to\infty$. The sigmoid becomes a step. So $\mu$ gives total mass 0 to every half-space.
+
+**3. From steps to waves.** Any function of the single number $w^\top x$ can be built from steps. So $\int h(w^\top x)\,d\mu=0$ for every continuous $h$ too, in particular for the sine and the cosine:
+
+$$
+\int e^{i\,w^\top x}\,d\mu(x)=0\quad\text{for all }w
+$$
+
+**4. Contradiction.** This is the Fourier transform of $\mu$. If it is 0 for all $w$, then $\mu=0$. But we had $\mu\ne0$. $\blacksquare$
+:::
+
+The proof never says which weights to use, or how many. That is the price of its elegance.
+
+### How many neurons, then?
+
+[Barron (1993)](https://doi.org/10.1109/18.256500) gave an answer for functions whose waves aren't too wild. Let $C_f=\int\lVert\omega\rVert\,\lvert\hat f(\omega)\rvert\,d\omega$ measure the wildness, where $\hat f$ is the Fourier transform. On a ball of radius $r$, some network with $m$ sigmoid neurons has a mean squared error of at most
+
+$$
+\frac{(2rC_f)^2}m
+$$
+
+:::derive[Where the 1/m comes from: approximate by voting]
+Such an $f$ can be written as an average over infinitely many neurons, $f(x)=\mathbb E_j[g_j(x)]$, with $\lvert g_j\rvert\le B$. Now draw $m$ neurons at random and average only those. By the rule for the variance of a mean, the squared error is on average at most $\frac{B^2}m$. If the average over all draws is that small, at least one draw is that good. $\blacksquare$
+:::
+
+The dimension $n$ doesn't appear in $\frac1m$. A method with $m$ *fixed* basis functions, such as a grid of towers, can't do better than about $m^{-2/n}$ on this class. For $n=100$ inputs that hardly falls at all. **Choosing the features to fit the function is what beats the curse of dimensionality.** The small print: $C_f$ itself can grow quickly with $n$.
+
+```python
+import numpy as np
+rng = np.random.default_rng(0)
+X = rng.normal(size=(50, 3)); y = (X @ [1, -2, 0.5] + rng.normal(size=50) > 0).astype(float)
+sig = lambda a: 1 / (1 + np.exp(-a))
+loss = lambda w: np.sum(np.logaddexp(0, X @ w) - y * (X @ w))
+grad = lambda w: X.T @ (sig(X @ w) - y)
+M = np.linalg.eigvalsh(X.T @ X)[-1] / 4                    # the safe curvature bound
+w = np.zeros(3)
+for _ in range(200):
+    g, before = grad(w), loss(w)
+    w = w - g / M
+    assert loss(w) <= before - g @ g / (2 * M) + 1e-9      # the descent lemma, at every step
+
+f = lambda a: sig(a); a, h = 2.0, 1e-4                     # squared error for y = 0
+num = (0.5 * f(a + h)**2 - f(a)**2 + 0.5 * f(a - h)**2) / h**2
+assert np.isclose(num, f(a)**2 * (1 - f(a)) * (2 - 3 * f(a)), atol=1e-6) and num < 0
+```
+
+:::answer[Prove it yourself: on L = ½Mw², what happens at η = 2/M exactly?]
+The gradient is $Mw$, so $w\leftarrow w-\frac2M\cdot Mw=-w$. The point jumps from one side of the valley to the other, for ever, at the same height. Below $2/M$ it converges, above it diverges. So the limit in the descent lemma can't be improved.
 :::
 
 ## Common mistakes

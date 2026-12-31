@@ -139,6 +139,17 @@ So $m_t$ is too small by exactly the factor $1-\beta^t$. Dividing by it gives $\
 The assumption isn't quite true, because gradients change during training. But the correction matters mostly in the first steps.
 :::
 
+:::slow[the very first step of Adam]
+Let the first gradient be $g=2$, with $\beta_1=0.9$ and $\beta_2=0.999$.
+
+1. $m_1=0.1\times2=0.2$. The true mean is 2, so this is ten times too small.
+2. $v_1=0.001\times4=0.004$. The true mean square is 4, so this is a thousand times too small.
+3. **Without correction** the step is $\frac{0.2}{\sqrt{0.004}}\eta=3.16\,\eta$: more than three times too long. The two errors don't cancel, because of the square root.
+4. **With correction** $\hat m_1=\frac{0.2}{0.1}=2$ and $\hat v_1=\frac{0.004}{0.001}=4$. The step is $\frac2{\sqrt4}\eta=\eta$.
+
+Try $g=2000$. The step is again exactly $\eta$. In its first step Adam only looks at the *sign* of the gradient.
+:::
+
 ::viz{name=6-bias}
 
 **What if we leave it out?** $v$ is corrected much more than $m$, because $1-\beta_2=0.001$ while $1-\beta_1=0.1$. Without correction, the first step is $\frac{0.1\,g}{\sqrt{0.001}\,|g|}\approx3.16$ times $\eta$. With correction it is exactly $\eta$ in size.
@@ -236,6 +247,141 @@ print(adam([2000, 1000]).round(3))                  # the same: the scale cancel
 assert np.allclose(adam([2, 1]), [0.1, 0.0932], atol=1e-4)
 assert np.allclose(adam([2, 1]), adam([2000, 1000]))
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+Why divide by a square root of squares? Is there a proof that it helps? And can Adam fail? Each question has a clean answer.
+
+### A guarantee for AdaGrad
+
+**The idea.** Imagine that an opponent sends you a new loss function every day. You choose $w_t$ first, then see the loss. Nobody can win against such an opponent. But you can promise not to do much worse than the best *fixed* $w^*$, chosen with hindsight. The difference is called **regret**:
+
+$$
+R_T=\sum_{t=1}^T\big[\ell_t(w_t)-\ell_t(w^*)\big]
+$$
+
+If $R_T/T\to0$, you learn. Mini-batch training is the harmless case, in which the losses come from random batches and not from an enemy.
+
+:::derive[The regret of AdaGrad, for one parameter]
+Let the losses be convex and all points lie in an interval of length $D$. Convexity gives $\ell_t(w_t)-\ell_t(w^*)\le g_t(w_t-w^*)$. So it's enough to bound the right side.
+
+**One step.** With $\Delta_t=w_t-w^*$ and the step $\eta_tg_t$,
+
+$$
+\Delta_{t+1}^2\le\Delta_t^2-2\eta_tg_t\Delta_t+\eta_t^2g_t^2
+$$
+
+(Pushing $w$ back into the interval only brings it closer to $w^*$.) Solve for the middle term:
+
+$$
+g_t\Delta_t\le\frac{\Delta_t^2-\Delta_{t+1}^2}{2\eta_t}+\frac{\eta_t}2g_t^2
+$$
+
+**Add up all steps**, with $\eta_t=\eta/\sqrt{v_t}$ and $v_t=\sum_{\tau\le t}g_\tau^2$.
+
+*First part.* $1/\eta_t$ only grows and $\Delta_t^2\le D^2$, so the sum is at most $\frac{D^2}{2\eta}\sqrt{v_T}$.
+
+*Second part.* It is $\frac\eta2\sum_t\frac{g_t^2}{\sqrt{v_t}}$. Compare with an integral: $\frac{v_t-v_{t-1}}{\sqrt{v_t}}\le2(\sqrt{v_t}-\sqrt{v_{t-1}})$. So it is at most $\eta\sqrt{v_T}$.
+
+Together, for the best $\eta=D/\sqrt2$:
+
+$$
+R_T\le\sqrt2\,D\,\sqrt{\sum_{t=1}^Tg_t^2}
+$$
+
+With several parameters, these bounds add up, one for each.
+:::
+
+Now compare with a single learning rate. If every gradient has a length of up to $G$, gradient descent gets a regret of order $DG\sqrt T$. AdaGrad gets $\sum_j\sqrt{\sum_tg_{t,j}^2}$. A feature that appears in only 1% of the examples contributes a tenth of a dense one. **On sparse data that sum can be far smaller.** So the square root wasn't a trick. It is what makes the two halves of the proof balance.
+
+### What Adam really does: a sign with a doubt
+
+Ignore the averages for a moment. If a parameter's gradients have mean $\mu$ and standard deviation $s$, then $\hat m\approx\mu$ and $\hat v\approx\mu^2+s^2$. The step is
+
+$$
+\eta\,\frac{\mu}{\sqrt{\mu^2+s^2}}=\eta\,\frac{\text{sign}(\mu)}{\sqrt{1+(s/\mu)^2}}
+$$
+
+- **Clear signal**, $s\ll\lvert\mu\rvert$: the step is $\pm\eta$. Only the sign counts.
+- **Mostly noise**, $s\gg\lvert\mu\rvert$: the step is $\eta\mu/s$, close to 0.
+
+So the learning rate of Adam has a direct meaning: roughly the largest distance that a parameter moves per step. That explains why the same value, about $10^{-3}$, works in so many networks, and why multiplying the loss by 1,000 changes nothing.
+
+### The natural gradient, and what Adam isn't
+
+**The idea.** "Steepest" depends on how you measure distance. A step of 0.01 may be nothing for one weight and a disaster for another. It is more sensible to measure how much the *output distribution* changes.
+
+:::derive[Steepest descent when distance is measured by the predictions]
+For a small step $d$, the Kullback–Leibler divergence between the old and the new model is
+
+$$
+\begin{aligned}&\text{KL}(p_\theta\,\|\,p_{\theta+d})\approx\tfrac12d^\top Fd,\\& F=\mathbb E\big[\nabla\log p\,\nabla\log p^\top\big]\end{aligned}
+$$
+
+$F$ is the **Fisher information**. The term with the first derivative is missing, because $\mathbb E[\nabla\log p]=\nabla\sum p=0$. Now minimise $\nabla\mathscr L^\top d$ under the condition $\frac12d^\top Fd=\epsilon$. With a Lagrange multiplier $\lambda$: $\nabla\mathscr L+\lambda Fd=0$. So
+
+$$
+d\propto-F^{-1}\nabla\mathscr L
+$$
+:::
+
+This is the **natural gradient** ([Amari, 1998](https://doi.org/10.1162/089976698300017746)). It doesn't care how you name or scale the parameters. But $F$ has one row per parameter, so it can only be approximated.
+
+Adam's $v$ looks like the diagonal of $F$: an average of squared gradients. Two things are different. Adam uses gradients at the *true* labels, where $F$ uses labels drawn from the model. And Adam divides by the **square root**. So it is not a natural gradient ([Kunstner and colleagues, 2019](https://arxiv.org/abs/1905.12558), discuss the confusion).
+
+### How Adam can fail
+
+[Reddi and colleagues (2018)](https://arxiv.org/abs/1904.09237) found an example with a single parameter $w\in[-1,1]$. The losses repeat with period 3:
+
+$$
+\ell_t(w)=\begin{cases}Cw&t=1,4,7,\dots\\-w&\text{otherwise}\end{cases}
+$$
+
+With $C>2$, three steps together have the gradient $C-2>0$. So the best point is $w=-1$.
+
+:::derive[Why Adam runs the wrong way]
+Take $\beta_1=0$ and a short memory $\beta_2$. When the large gradient $C$ arrives, it immediately enters $v$, so its own step is divided by a large number: it is about $\frac{\eta}{\sqrt{1-\beta_2}}$, however large $C$ is. The next two gradients are $-1$. By then $v$ has partly forgotten $C$, so they are divided by *less*. Two small, nearly unpunished steps to the right outweigh the one step to the left. The rare but important gradient is silenced by its own size.
+:::
+
+::viz{name=d6-amsgrad}
+
+**AMSGrad** divides by the largest $\hat v$ so far. Then the two small gradients are divided by the same large number as $C$, and the sum has the right sign again. In practice, with $\beta_2=0.999$, the failure is rare, because the memory of 1,000 steps is longer than most rhythms in the data.
+
+### Curvature and learning rate find each other
+
+Chapter 3 said: stable only if $\eta<2/M$. In real networks the curvature isn't fixed. [Cohen and colleagues (2021)](https://arxiv.org/abs/2103.00065) measured it during training with plain gradient descent on the whole dataset. The largest eigenvalue of the Hessian **rises** until it reaches about $2/\eta$, and then hovers there. The loss no longer falls at every step, but it still falls in the long run. They call this the **edge of stability**. So the learning rate doesn't only decide how fast you go. It also decides in which kind of valley you end up: a larger $\eta$ can't stay in a sharp one. For adaptive methods, a similar limit has been observed for the curvature after division by $\sqrt{\hat v}$.
+
+```python
+import numpy as np
+C, eta = 4.0, 0.5
+b2 = 1 / (1 + C**2)
+def run(ams, T=3000):
+    w, v, top = 0.0, 0.0, 0.0
+    for t in range(1, T + 1):
+        g = C if t % 3 == 1 else -1.0
+        v = b2 * v + (1 - b2) * g * g
+        top = max(top, v) if ams else v
+        w = np.clip(w - eta / np.sqrt(t) * g / np.sqrt(top), -1, 1)
+    return w
+print(run(False).round(2), run(True).round(2))             # Adam near +1, AMSGrad near -1
+assert run(False) > 0.8 and run(True) < -0.8
+
+rng = np.random.default_rng(0)                             # the regret bound of AdaGrad
+w, v, D, loss, cs = 0.0, 0.0, 2.0, 0.0, rng.uniform(-1, 1, 2000)
+for c in cs:                                               # loss |w - c| on [-1, 1]
+    loss += abs(w - c); g = np.sign(w - c); v += g * g
+    w = np.clip(w - D / np.sqrt(2) * g / np.sqrt(v), -1, 1)
+best = min(np.abs(x - cs).sum() for x in np.linspace(-1, 1, 201))
+assert loss - best <= np.sqrt(2) * D * np.sqrt(v)
+```
+
+:::answer[Prove it yourself: why isn't L2 in the gradient the same as weight decay for Adam?]
+Add $\lambda w$ to the gradient, and Adam moves the weight by about $\eta\frac{g+\lambda w}{\sqrt{\hat v}}$. So the decay is $\frac{\eta\lambda}{\sqrt{\hat v}}w$: weights with large gradients are hardly decayed. For plain SGD nothing divides the term, and it is $\eta\lambda w$ for all weights, the same as decaying them directly. The two ideas agree only when every parameter has the same learning rate.
+:::
 
 ## Common mistakes
 

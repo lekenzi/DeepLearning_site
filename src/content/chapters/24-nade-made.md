@@ -150,6 +150,22 @@ $$
 Therefore $i<k$. No path from $x_i$ with $i\ge k$ exists.
 :::
 
+:::slow[check the masks by counting paths]
+Three inputs, three hidden units with the numbers $m=(1,2,1)$, three outputs.
+
+1. **Input to hidden:** a connection exists if $i\le m$. The units with $m=1$ see only $x_1$. The unit with $m=2$ sees $x_1$ and $x_2$.
+2. **Hidden to output:** a connection exists if $m<k$. Output 1 sees no hidden unit. Output 2 sees the two units with $m=1$. Output 3 sees all three.
+3. **Count the paths** by multiplying the two masks:
+
+$$
+\begin{bmatrix}0&0&0\\1&0&1\\1&1&1\end{bmatrix}\begin{bmatrix}1&0&0\\1&1&0\\1&0&0\end{bmatrix}=\begin{bmatrix}0&0&0\\2&0&0\\3&1&0\end{bmatrix}
+$$
+
+Row $k$, column $i$ is the number of paths from input $i$ to output $k$. Everything on and above the diagonal is zero. So output 1 is a plain constant, output 2 depends on $x_1$, and output 3 on $x_1$ and $x_2$. That is just what the chain rule needs.
+
+This check works for any depth: multiply all masks, and look at the diagonal and above. It is a good unit test for your own code.
+:::
+
 ::viz{name=24-made}
 
 The masks at work:
@@ -231,6 +247,150 @@ paths = M[2].astype(int) @ M[1].astype(int) @ M[0].astype(int)     # number of w
 assert np.all(np.triu(paths) == 0)                    # output k sees only inputs before k
 print(paths)
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+Autoregressive models give exact probabilities. So we can say exactly what they achieve: in bits. And one change of viewpoint turns them into invertible networks.
+
+### A likelihood is the length of a file
+
+**The idea.** A good model finds the data unsurprising. Unsurprising data can be written down briefly. So a better likelihood *is* a shorter file.
+
+:::derive[From probabilities to bits, and back]
+A code with word lengths $\ell(x)$ that can be read without separators must obey **Kraft's inequality**, $\sum_x2^{-\ell(x)}\le1$. For a binary tree this is clear: a word of length $\ell$ takes up the share $2^{-\ell}$ of all branches.
+
+So $q(x)=2^{-\ell(x)}$ is (almost) a probability distribution. The other way round, for each $q$ the lengths $\ell(x)=\lceil-\log_2q(x)\rceil$ satisfy the inequality. If the data come from $p$, the average length is at least
+
+$$
+\mathbb E_p[-\log_2q(x)]=H(p)+\text{KL}(p\|q)
+$$
+
+(with the entropy and KL in bits). $\blacksquare$
+:::
+
+The entropy $H(p)$ is the limit that nobody can beat. The KL divergence is the price of a wrong model, in bits per example. **Maximum likelihood is the search for the shortest code.** And an autoregressive model is ideal for coding: it gives $P(x_k\mid x_{<k})$ one at a time, and the receiver can compute the same probabilities from what has already arrived. *Arithmetic coding* then comes within 2 bits of $-\log_2P(x)$ for the *whole* message.
+
+**Bits per dimension.** To compare models on images of $D$ numbers, one reports $-\frac{\log_2P(x)}D$. For 8-bit pixels, a model that knows nothing needs exactly 8.
+
+:::trap[Densities aren't probabilities]
+A model for continuous values gives a *density*, which can be as large as you like. If the data consist of whole numbers, it can put a needle on each one and reach an infinite likelihood. The remedy is to add uniform noise $u\in[0,1)$ to each value. By Jensen's inequality
+
+$$
+\begin{aligned}\int\log p(x+u)\,du&\le\log\int p(x+u)\,du\\&=\log P(x)\end{aligned}
+$$
+
+so the measured value is an honest lower bound for a discrete model.
+:::
+
+### What happens to the mistakes?
+
+:::derive[Errors add up over the positions]
+By the chain rule for KL divergences
+
+$$
+\begin{aligned}&\text{KL}(p\|q)\\&\quad =\sum_{k=1}^D\mathbb E_{x_{<k}\sim p}\Big[\text{KL}\big(p(x_k\mid x_{<k})\,\|\,q(x_k\mid x_{<k})\big)\Big]\end{aligned}
+$$
+
+So training splits into $D$ prediction problems. If each is solved up to $\epsilon$, the total error is at most $D\epsilon$.
+:::
+
+By **Pinsker's inequality**, $\lVert p-q\rVert_{TV}\le\sqrt{\frac12\text{KL}(p\|q)}$ (with KL in nats). So for samples to be indistinguishable from the data, the error per position must be small compared to $\frac1D$. With $D=784$ and an average error of $0.001$ nats, the bound is already $\sqrt{0.392}=0.63$. Good predictions at each position don't automatically mean good pictures.
+
+### Does the order matter?
+
+For the exact distribution, no: each order gives the same joint distribution. For a model of limited strength, very much so.
+
+**Example.** Let $x_1,\dots,x_{n-1}$ be fair coins and $x_n$ their parity (1 if the number of ones is odd). In the natural order, only the last conditional is difficult. But with 20 inputs, a logistic regression can't do it *at all*: parity is XOR in many dimensions. If the values are given in an order that also contains the running parities, each step becomes a simple XOR of two bits. The right order, or the right intermediate values, can turn an impossible problem into an easy one.
+
+MADE trains many orders at once with the same weights. For a test one can average the predictions:
+
+$$
+\log\frac1M\sum_{m=1}^MP_m(x)\ge\frac1M\sum_{m=1}^M\log P_m(x)
+$$
+
+By Jensen's inequality the mixture is never worse than the average of its members.
+
+### Turn it round: autoregressive models are invertible networks
+
+**The idea.** Generate each value as "mean plus scale times noise". Then every picture corresponds to exactly one noise vector. The model becomes a machine that turns noise into data, and can also run backwards.
+
+$$
+x_k=\mu_k(x_{<k})+\sigma_k(x_{<k})\,z_k,\qquad z_k\sim\mathcal N(0,1)
+$$
+
+Solved for the noise: $z_k=\frac{x_k-\mu_k(x_{<k})}{\sigma_k(x_{<k})}$.
+
+:::derive[The likelihood from the change of variables]
+If $z=f(x)$ is invertible, probability is conserved, and small volumes are scaled by the Jacobian determinant:
+
+$$
+\log p(x)=\log p_z(f(x))+\log\left\lvert\det\frac{\partial f}{\partial x}\right\rvert
+$$
+
+Here $z_k$ depends only on $x_1,\dots,x_k$. So the Jacobian is **triangular**, and its determinant is the product of the diagonal $\frac{\partial z_k}{\partial x_k}=\frac1{\sigma_k}$:
+
+$$
+\begin{aligned}&\log p(x)\\&\quad =\sum_k\Big[\log\mathcal N(z_k;0,1)-\log\sigma_k(x_{<k})\Big]\end{aligned}
+$$
+
+In general, a determinant costs $D^3$ operations. Here it costs $D$. $\blacksquare$
+:::
+
+This is an **autoregressive flow**. One layer isn't very flexible, because every conditional is normal. But the layers can be stacked, with a different order in each: the determinants multiply, and the result can take very complicated shapes.
+
+::viz{name=d24-flow}
+
+**Which direction is fast?**
+
+| | Density $x\to z$ | Sampling $z\to x$ |
+|---|---|---|
+| **MAF**: $\mu,\sigma$ depend on earlier $x$ | one pass | $D$ passes, one after another |
+| **IAF**: $\mu,\sigma$ depend on earlier $z$ | $D$ passes | one pass |
+| **Coupling layer** | one pass | one pass |
+
+MAF ([Papamakarios and colleagues, 2017](https://arxiv.org/abs/1705.07057)) is good for training by likelihood. IAF ([Kingma and colleagues, 2016](https://arxiv.org/abs/1606.04934)) is good as an encoder of a VAE, where we only need to draw and to know the density *of our own* draws. The **coupling layer** ([Dinh and colleagues, 2016](https://arxiv.org/abs/1605.08803)) only distinguishes two groups: the first half is copied, the second is shifted and scaled depending on the first. That is an autoregressive model with just two steps: fast both ways, and therefore weaker per layer.
+
+:::derive[Is one flow enough for any distribution?]
+In principle, yes, if each step may be any increasing function and not only linear. In one dimension, $z=F(x)$ with the cumulative distribution function $F$ is uniform on $[0,1]$. For several dimensions take the conditional functions one after another:
+
+$$
+z_k=F_k(x_k\mid x_{<k})
+$$
+
+Then all $z_k$ are independent and uniform. This is the **Knothe–Rosenblatt map**. It is triangular and exists for every density. So a triangular map loses nothing.
+:::
+
+```python
+import numpy as np
+from itertools import product
+rng = np.random.default_rng(0)
+D = 4; X = np.array(list(product([0, 1], repeat=D)))
+def cond(P, k):                                            # P(x_k | x_<k) for every state
+    M = P.reshape((2,) * D).sum(axis=tuple(range(k + 1, D)))
+    return np.array([M[tuple(x[:k + 1])] / M[tuple(x[:k])].sum() for x in X])
+p, q = rng.dirichlet(np.ones(16)), rng.dirichlet(np.ones(16))
+kl = p @ np.log(p / q)
+assert np.isclose(kl, sum(p @ np.log(cond(p, k) / cond(q, k)) for k in range(D)))          # chain rule
+assert 0.5 * np.abs(p - q).sum() <= np.sqrt(kl / 2)                                        # Pinsker
+L = np.ceil(-np.log2(q))
+assert np.sum(2.0**-L) <= 1 and p @ L >= -(p @ np.log2(p))                                 # Kraft, entropy
+
+mu = lambda x1: 0.5 * x1**2 - 1; sd = lambda x1: np.exp(0.3 * x1)                          # a flow in 2D
+def logp(x1, x2):
+    z2 = (x2 - mu(x1)) / sd(x1)
+    return -0.5 * (x1**2 + z2**2) - np.log(2 * np.pi) - np.log(sd(x1))
+g = np.linspace(-14, 30, 2201); g1 = np.linspace(-7, 7, 701)
+A, B = np.meshgrid(g1, g, indexing="ij")
+assert np.isclose(np.exp(logp(A, B)).sum() * (g[1] - g[0]) * (g1[1] - g1[0]), 1, atol=1e-3)   # integrates to 1
+```
+
+:::answer[Prove it yourself: can a flow turn a normal distribution into two separate islands?]
+Not exactly. A continuous, invertible map keeps connected regions connected. The normal distribution covers one connected region, and two islands with nothing in between aren't connected. In practice, the flow leaves a thin bridge of low density, and to make it thin, $\sigma$ must become extreme. Ways out: add dimensions of noise, use a mixture as the starting distribution, or give up exact invertibility.
+:::
 
 ## Common mistakes
 

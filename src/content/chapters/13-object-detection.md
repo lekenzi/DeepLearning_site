@@ -49,6 +49,21 @@ It is 1 for identical boxes and 0 for boxes that don't touch. Compute the union 
 
 ::viz{name=13-iou}
 
+:::slow[why 0.5 is stricter than it looks]
+Take two boxes of $10\times10$ pixels and move one to the right by $d$ pixels.
+
+1. The overlap is $(10-d)\times10$.
+2. The union is $200$ minus the overlap, which is $(10+d)\times10$.
+3. So $\text{IoU}=\dfrac{10-d}{10+d}$.
+
+| Shift $d$ | 1 | 2 | 3.3 | 5 |
+|---|---|---|---|---|
+| Overlap in % of a box | 90 | 80 | 67 | 50 |
+| IoU | 0.82 | 0.67 | 0.50 | 0.33 |
+
+Half of the box is still covered at $d=5$, but the IoU is only a third. The missing part counts twice: once as lost, and once as added. If the box is shifted by $d$ in *both* directions, it goes faster still: for $d=2$ the overlap is 64 and the IoU $\frac{64}{136}=0.47$. That is already below the usual threshold.
+:::
+
 ## R-CNN: one network run per region
 
 [R-CNN](https://arxiv.org/abs/1311.2524) (2013) works like this:
@@ -255,6 +270,140 @@ boxes = [(0, 0, 10, 10), (1, 0, 10, 10), (30, 5, 8, 8)]
 assert nms(boxes, [0.8, 0.9, 0.6], 0.5) == [1, 2]
 assert np.isclose(average_precision([1, 0, 1], 2), 0.8333, atol=1e-4)
 ```
+
+## Going deeper
+
+:::beyond[graduate level]
+This part goes further than the notes and the lectures. It uses more maths, and you can skip it on a first reading. Each result is proved here, or its source is linked. The code at the end checks the main results with numbers.
+:::
+
+A detector looks at thousands of empty boxes for every real object. It should predict positions, but IoU gives no slope. And its answer is a set, not a list. Each of these problems has a neat mathematical solution.
+
+### A flood of easy examples
+
+**The idea.** One easy background box costs almost nothing. But a hundred thousand of them cost more than the few objects that matter. So the network learns to say "background" even better, and never looks at the difficult cases.
+
+Let $p_t$ be the probability that the network gives to the *correct* answer.
+
+:::example[Who dominates the loss?]
+- 100,000 background boxes, each already 99% right: $-\ln0.99=0.01005$ each, together **1,005**.
+- 100 objects, only 10% right: $-\ln0.1=2.303$ each, together **230**.
+
+The solved cases outvote the unsolved ones by more than four to one.
+:::
+
+[Lin and colleagues (2017)](https://arxiv.org/abs/1708.02002) multiply the loss by a factor that fades as the network becomes sure:
+
+:::formula[Focal loss]
+$$
+\text{FL}(p_t)=-(1-p_t)^\gamma\ln p_t
+$$
+:::
+
+With $\gamma=2$, each background box is multiplied by $0.01^2$, together only 0.1. The objects keep $0.9^2=0.81$ of their loss, together 187. Now the objects decide.
+
+:::derive[The slope with respect to the score]
+Write $p_t=\sigma(a)$ for the correct class, so $\frac{dp_t}{da}=p_t(1-p_t)$. Then
+
+$$
+\frac{d\,\text{FL}}{da}=-(1-p_t)^\gamma\big[(1-p_t)-\gamma\,p_t\ln p_t\big]
+$$
+
+For $\gamma=0$ this is the usual $-(1-p_t)$. For $p_t\to1$, use $-\ln p_t\approx1-p_t$: the slope is about $-(1+\gamma)(1-p_t)^{\gamma+1}$. So for well-classified examples it falls with the power $\gamma+1$, not 1.
+:::
+
+::viz{name=d13-focal}
+
+**A detail that decides about success.** At the start, a network answers 0.5 everywhere, and the flood of background causes a giant first gradient. So set the bias of the last layer such that it begins with a small probability $\pi$ for "object":
+
+$$
+b=-\ln\frac{1-\pi}\pi
+$$
+
+For $\pi=0.01$ that is $-4.6$. In the paper's experiments, training diverged without it.
+
+### Which loss for the box? Ask about the noise
+
+Suppose the true correction is the prediction plus some error. Maximum likelihood turns each belief about the error into a loss:
+
+| Distribution of the error | Loss | Slope for large errors |
+|---|---|---|
+| normal | $\frac12e^2$ | grows without limit |
+| Laplace | $\lvert e\rvert$ | constant, but has a corner at 0 |
+| normal in the middle, Laplace outside | $\frac12e^2$ if $\lvert e\rvert<1$, else $\lvert e\rvert-\frac12$ | constant, and smooth at 0 |
+
+The last one is the **smooth L1 loss** of Fast R-CNN, also called the Huber loss. A badly matched box can't pull harder than with slope 1, so a few wrong labels don't spoil the training.
+
+### Making IoU trainable
+
+IoU is what we are graded on. Why not train on $1-\text{IoU}$? Because two boxes that don't touch always have $\text{IoU}=0$, whether they are one pixel or one kilometre apart. The slope is 0, just when the box needs the most help.
+
+[Rezatofighi and colleagues (2019)](https://arxiv.org/abs/1902.09630) add a term that sees the distance. Let $C$ be the smallest box that contains both:
+
+:::formula[Generalised IoU]
+$$
+\text{GIoU}=\text{IoU}-\frac{\lvert C\rvert-\lvert A\cup B\rvert}{\lvert C\rvert}
+$$
+:::
+
+If the boxes are far apart, $C$ is mostly empty and GIoU approaches $-1$. If they coincide, it is 1. In between there is always a slope. In the worked example below, $C$ is $15\times12=180$, so $\text{GIoU}=0.25-\frac{20}{180}=0.139$.
+
+### From rounding to interpolating
+
+RoI pooling rounds the borders of a region to whole cells of the feature map. With a total stride of 16, half a cell is 8 pixels in the picture. For a class label this doesn't matter. For the exact outline of an object it does. And rounding has the slope 0, so no gradient reaches the coordinates.
+
+**RoIAlign** ([He and colleagues, 2017](https://arxiv.org/abs/1703.06870)) reads the map at exact, fractional positions instead. For the point $(i+u,\,j+v)$ with $0\le u,v<1$:
+
+$$
+\begin{aligned}F={}&(1-u)(1-v)F_{i,j}+u(1-v)F_{i+1,j}\\&+(1-u)v\,F_{i,j+1}+uv\,F_{i+1,j+1}\end{aligned}
+$$
+
+This **bilinear interpolation** is continuous in $u$ and $v$, so it can be differentiated: $\frac{\partial F}{\partial u}=(1-v)(F_{i+1,j}-F_{i,j})+v(F_{i+1,j+1}-F_{i,j+1})$. The same trick lets networks turn and stretch their own feature maps.
+
+### Detection as predicting a set
+
+**The idea.** Anchors, overlap thresholds and non-maximum suppression all exist for one reason: several boxes may claim the same object. If training itself makes *exactly one* prediction responsible for each object, all that isn't needed.
+
+A set has no order. So the loss must not change if the predictions are listed differently. DETR ([Carion and colleagues, 2020](https://arxiv.org/abs/2005.12872)) predicts $M$ boxes (more than there are objects), and first looks for the best one-to-one assignment $\pi$:
+
+$$
+\hat\pi=\arg\min_\pi\sum_{i=1}^M\text{cost}\big(\text{object}_i,\,\text{prediction}_{\pi(i)}\big)
+$$
+
+Missing objects are filled up with "nothing". There are $M!$ assignments, but the **Hungarian algorithm** finds the best one in about $M^3$ steps. The ordinary loss is then computed for these pairs. A second box on the same object is matched with "nothing" and gets punished. So the network has to learn by itself not to repeat. Its predictions can only agree among themselves who takes which object because they exchange information, through self-attention.
+
+### What average precision really averages
+
+Up to the way the curve is smoothed, average precision is a simple mean: go to each object that was found, look at the precision at this point of the list, and average over all $G$ objects (0 for those never found):
+
+$$
+\text{AP}=\frac1G\sum_{\text{hits }r}\text{precision}(r)
+$$
+
+For the example with *correct, wrong, correct*: $\frac12\big(1+\frac23\big)=0.833$. Three things follow. Only the **order** of the scores counts, so a detector may be badly calibrated and still get a perfect mAP. A false alarm at the bottom of the list costs nothing. And since a tiny change of a score either changes the order or does nothing, AP has no useful slope and can't be trained on directly.
+
+```python
+import numpy as np
+fl = lambda a, g: -(1 - 1 / (1 + np.exp(-a)))**g * np.log(1 / (1 + np.exp(-a)))
+for a in (-2.0, 0.5, 3.0):
+    for g in (0, 2):
+        p = 1 / (1 + np.exp(-a))
+        assert np.isclose((fl(a + 1e-5, g) - fl(a - 1e-5, g)) / 2e-5, -(1 - p)**g * ((1 - p) - g * p * np.log(p)))
+easy, hard = -np.log(.99), -np.log(.1)
+print(round(1e5 * easy), round(100 * hard), round(1e5 * easy * .01**2, 1), round(100 * hard * .9**2))   # 1005 230 0.1 187
+
+def giou(a, b):
+    w = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]); h = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    i = max(0, w) * max(0, h); u = a[2] * a[3] + b[2] * b[3] - i
+    W = max(a[0] + a[2], b[0] + b[2]) - min(a[0], b[0]); H = max(a[1] + a[3], b[1] + b[3]) - min(a[1], b[1])
+    return i / u - (W * H - u) / (W * H)
+assert np.isclose(giou((0, 0, 10, 10), (5, 2, 10, 10)), 0.25 - 20 / 180)
+assert giou((0, 0, 1, 1), (5, 0, 1, 1)) > giou((0, 0, 1, 1), (9, 0, 1, 1)) > -1       # it sees the distance
+```
+
+:::answer[Prove it yourself: is 1 − IoU a distance?]
+Yes. It is 0 only for equal boxes, it is symmetric, and it obeys the triangle inequality (it is the *Jaccard distance* between sets). So if $A$ is close to $B$ and $B$ to $C$, then $A$ is close to $C$: from $\text{IoU}(A,B)\ge0.7$ and $\text{IoU}(B,C)\ge0.7$ follows $\text{IoU}(A,C)\ge0.4$. Note that 0.4 is below most thresholds. That is why the result of NMS depends on the order in which boxes are visited.
+:::
 
 ## Common mistakes
 
