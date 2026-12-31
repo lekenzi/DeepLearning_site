@@ -86,6 +86,10 @@ $$
 
 The first layers of the decoder can learn such a transformation if it helps.
 
+And how the latent space forms during training:
+
+::viz{name=f23-clouds}
+
 ## Second view: a graphical model
 
 Think of $z$ and $X$ as random variables with an arrow $z\to X$. First the causes are drawn (which digit, how large, how slanted), then the picture:
@@ -193,6 +197,10 @@ $z$ has the same distribution as before. But now it is an ordinary function of $
 (With a full covariance matrix, it would be $z=\mu+\Sigma^{1/2}\epsilon$. The lecture writes $\Sigma$ in one place.)
 
 ::viz{name=23-sample}
+
+One point on its way through the whole model:
+
+::viz{name=f23-vae}
 
 ## Using it
 

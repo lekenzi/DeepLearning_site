@@ -104,6 +104,10 @@ One pixel at a time. For large pictures, that is slow, and it can't be done in p
 
 ::viz{name=24-nade}
 
+The same process in motion:
+
+::viz{name=f24-nade}
+
 **Is NADE useful for abstraction?** Hardly. It has many hidden vectors, and each one only describes what is needed for the next pixel. Even $h_n$ is trained for nothing but $x_n$. That is different from an autoencoder, whose $h$ must be able to rebuild everything.
 
 ## MADE
@@ -147,6 +151,10 @@ Therefore $i<k$. No path from $x_i$ with $i\ge k$ exists.
 :::
 
 ::viz{name=24-made}
+
+The masks at work:
+
+::viz{name=f24-made}
 
 **Training** works as for NADE: a sum of cross-entropies. The gradient only flows through the connections that remain, similar to dropout. But here the mask has a purpose and doesn't change at random with every example.
 

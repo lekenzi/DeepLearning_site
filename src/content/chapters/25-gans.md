@@ -67,6 +67,10 @@ For $D\approx0$, the first slope is almost 0. The second is almost $-1$. So in p
 
 ::viz{name=25-loss}
 
+Let a bad fake roll down both curves:
+
+::viz{name=f25-losses}
+
 :::note[Where the slope vanishes]
 The lecture says that the curve of $\log(1-D)$ is flat near $D=0$. Its slope with respect to $D$ is $-1$ there, which isn't 0. (For $-\log D$ it is $-1/D$, so very large.) It is the slope with respect to the logit that vanishes, and this is the one that is passed back.
 :::
@@ -88,6 +92,10 @@ In step 2, the gradient flows *through* the discriminator into the generator. Bu
 
 ::viz{name=25-gan}
 
+The whole game in slow motion:
+
+::viz{name=f25-gan}
+
 :::beyond[mode collapse]
 Try start C with the settings of the animation. For a long time, the generator serves only one of the two hills. This is called **mode collapse**: the generator finds something that fools the discriminator and always produces that. The [tutorial by Goodfellow (2016)](https://arxiv.org/abs/1701.00160) discusses reasons and remedies. [Salimans and colleagues (2016)](https://arxiv.org/abs/1606.03498) let the discriminator look at a whole mini-batch, so that it notices when all samples are alike.
 :::
@@ -101,6 +109,8 @@ For pictures, both players are convolutional networks. The generator starts with
 - No fully connected hidden layers in deeper networks.
 - Generator: ReLU in all layers, tanh at the output.
 - Discriminator: leaky ReLU in all layers.
+
+::viz{name=f25-dcgan}
 
 ## The theory: what does a GAN minimise?
 
@@ -213,6 +223,10 @@ The art lies in choosing functions with a cheap determinant ([Rezende and Mohame
 
 **Diffusion models** destroy a picture step by step with a little noise. A network learns to undo a single step. To generate, start with pure noise and apply the network many times ([Sohl-Dickstein and colleagues, 2015](https://arxiv.org/abs/1503.03585), [Ho and colleagues, 2020](https://arxiv.org/abs/2006.11239)). Training is a simple regression on the noise, without an opponent. In return, generating takes many steps.
 :::
+
+Diffusion on a toy example (not from the notes):
+
+::viz{name=f25-diffusion}
 
 ## Worked example
 

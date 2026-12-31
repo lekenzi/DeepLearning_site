@@ -1,0 +1,29 @@
+import { C, clamp, f, lerp, memo, text, type State } from './kit';
+import { cell, column, film, flat, lin, n2, seg, stage, tex, wires, type P, type Scene } from './motion';
+import { BARS, RHO, STRENGTH, decode, encode, trainAE, type AE, type Pen } from '../lib/ae';
+import { rng } from '../lib/rand';
+import { range, sum, type Mat, type Vec } from '../lib/math';
+const PEN: [string, string][] = [['l2', 'Plain, with weight decay'], ['denoise', 'Denoising'], ['sparse', 'Sparse'], ['contract', 'Contractive']];
+const model = memo((p: Pen) => trainAE(p, 12, 400, 20), 5);
+const sq = (v: Vec): Mat => range(4).map((i) => v.slice(i * 4, i * 4 + 4));
+const IN = column(215, 190, 16, 20.5), HID = column(395, 190, 12, 27), OUT = column(575, 190, 16, 20.5), bl = (a: Mat, b: Mat, u: number) => a.map((r, i) => r.map((v, j) => lerp(v, b[i][j], u)));
+const damaged = (x: Vec) => { const r = rng(21); return x.map((v) => (r.u() < 0.3 ? 0 : v)); };
+const at = (M: AE[], u: number): AE => { const i = Math.min(M.length - 1, Math.floor(u)), a = M[i], b = M[Math.min(M.length - 1, i + 1)], e = u - i, w = (p: Vec, q: Vec) => p.map((v, j) => lerp(v, q[j], e)); return { W: bl(a.W, b.W, e), V: bl(a.V, b.V, e), b: w(a.b, b.b), c: w(a.c, b.c) }; };
+const draw = (s: State, k: number, t: number) => {
+  const pen = s.p as Pen, M = model(pen), dn = pen === 'denoise', ep = k < 3 ? 0 : k === 3 ? (M.length - 1) * lin(t, 0.02, 0.95) : M.length - 1, m = at(M, ep), pi = k === 3 ? [1, 5, 12, 20, 28, 33][Math.floor(t * 17.9) % 6] : k > 3 ? 14 : 5, x = BARS[pi], xi = dn ? damaged(x) : x, h = encode(m, xi), y = decode(m, h), fw = k === 0 ? 0 : k === 1 ? t : 1; let o = '';
+  const show = k === 0 ? seg(t, 0.35, 0.8) : 1, S = { x: 22, y: 128, s: 120 }, D = { x: 652, y: 128, s: 120 };
+  o += tex(sq(k === 0 && dn ? x.map((v, i) => lerp(v, xi[i], seg(t, 0.1, 0.4))) : xi), flat(S.x, S.y, S.s), { c: C.q, max: 1 }) + text(82, 116, dn ? 'damaged input' : 'input picture', { sz: 14, c: C.mut });
+  const mv = k === 0 ? show : 1; IN.forEach((p, i) => { const a: P = [S.x + ((i % 4) + 0.5) * 30, S.y + (Math.floor(i / 4) + 0.5) * 30]; o += mv < 0.02 ? '' : cell([lerp(a[0], p[0], mv), lerp(a[1], p[1], mv)], n2(lerp(12, 8, mv)), xi[i]); });
+  const pulse = k === 4 ? t : k === 3 ? (t * 6) % 1 : 0;
+  o += wires(IN, HID, m.W, { max: 4, u: k === 1 ? lin(t, 0.02, 0.45) : k > 2 ? lin(pulse, 0, 0.45) : 0, op: k === 0 ? show * 0.7 : 0.8, amp: (j, i) => xi[i] * clamp(Math.abs(m.W[j][i]) / 2), r: 2.6, keep: (j, i) => Math.abs(m.W[j][i]) > 0.12 }) + wires(HID, OUT, m.V, { max: 4, u: k === 1 ? lin(t, 0.5, 0.9) : k > 2 ? lin(pulse, 0.5, 0.95) : 0, op: k === 0 ? show * 0.7 : 0.8, amp: (j, i) => h[i] * clamp(Math.abs(m.V[j][i]) / 2), r: 2.6, keep: (j, i) => Math.abs(m.V[j][i]) > 0.12 });
+  const hl = k === 0 ? 0 : k === 1 ? seg(fw, 0.42, 0.52) : 1, yl = k === 0 ? 0 : k === 1 ? seg(fw, 0.88, 1) : 1; HID.forEach((p, i) => { o += cell(p, 10.5, h[i] * hl, { c: C.a, op: k === 0 ? show : 1 }); }); OUT.forEach((p, i) => { o += cell(p, 8, y[i] * yl, { op: k === 0 ? show : 1, ring: k === 2 && Math.abs(y[i] - x[i]) > 0.25 ? C.bad : undefined }); });
+  o += tex(sq(y.map((v) => v * yl)), flat(D.x, D.y, D.s), { c: C.q, max: 1 }) + text(712, 116, 'rebuilt picture', { sz: 14, c: C.mut }) + text(395, 24, 'code h', { sz: 14, c: C.a }) + (dn && k > 1 ? tex(sq(x), flat(682, 285, 60), { c: C.ok, max: 1 }) + text(712, 362, 'wanted: the clean one', { sz: 12.5, c: C.mut }) : '');
+  if (k >= 2) { const L = sum(x.map((v, i) => (v - y[i]) ** 2)); o += text(82, 284, 'squared error', { sz: 13, c: C.mut }) + text(82, 308, f(L), { sz: 20, m: 1, b: 1, c: C.bad }) + text(82, 336, `training step ${Math.round(ep * 20)}`, { sz: 13, c: C.mut }); }
+  // what every hidden unit looks for
+  if (k >= 3) o += m.W.map((w, i) => tex(sq(w), flat(n2(100 + i * 50), 392, 42), { c: C.a, max: Math.max(1.5, ...w.map(Math.abs)) })).join('') + text(100, 384, 'the weights into each hidden unit, drawn as a picture', { sz: 13, c: C.mut, an: 'start' });
+  return stage(s, 794, 444, o, k === 0 ? lerp(150, 300, show) : k === 1 ? lerp(190, 600, t) : k === 2 ? 600 : k === 3 ? 395 : lerp(190, 610, t), 'A picture is squeezed through a code and rebuilt, while the autoencoder learns');
+};
+const say: Record<string, [string, string]> = { l2: ['The picture has 16 pixels. Each one becomes an input neuron.', 'Weight decay keeps all weights small, so faint wires fade out.'], denoise: ['First we damage the picture: some pixels are switched off. The network only sees the damaged one.', `The goal is always the clean picture. So a hidden unit has to learn which pixels belong together. Here ${STRENGTH.denoise * 100}% of the pixels are lost in training.`], sparse: ['The picture has 16 pixels. Each one becomes an input neuron.', `The sparse penalty wants every hidden unit to be active only ${RHO * 100}% of the time. Watch most purple dots go pale: each picture lights up just a few.`], contract: ['The picture has 16 pixels. Each one becomes an input neuron.', 'The contractive penalty punishes codes that change when the input wobbles a little. The code keeps only what is needed.'] };
+export default {
+  'f8-autoencoder': film({ title: 'An autoencoder squeezes and rebuilds', src: 'Lecture 7, slides 3 to 5, 28, 37, 41 to 43 and 47 to 50', controls: [{ k: 'p', type: 'select', label: 'Kind of autoencoder', v: 'l2', opts: PEN }], scenes: (s): Scene[] => [[3.5, say[s.p][0]], [4.5, 'The encoder turns the pixels into a code of 12 numbers. The decoder tries to rebuild the picture from that code alone.'], [3, 'Before training, the rebuilt picture is just grey fog. Red rings mark the pixels that are clearly wrong.'], [9, `Training on 36 pictures of bars. ${say[s.p][1]}`], [4.5, 'After training the same trip gives a clear picture. The small squares show what each hidden unit has learned to look for.']], draw }),
+};

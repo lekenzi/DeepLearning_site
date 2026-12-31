@@ -113,6 +113,10 @@ The usual values are $\beta_1=0.9$, $\beta_2=0.999$ and $\epsilon=10^{-8}$. The 
 
 ::viz{name=6-race}
 
+And as a race on one surface:
+
+::viz{name=f6-race}
+
 ### Why the correction is needed
 
 Both averages start at 0, so at first they are too small.

@@ -111,6 +111,10 @@ Slide a $3\times3$ window over the last feature maps. At each position it yields
 
 ::viz{name=13-anchors}
 
+The three detectors side by side. Choose one and count how often the CNN has to run:
+
+::viz{name=f13-detectors}
+
 **Where do the labels come from?** Compare each anchor with the true boxes:
 - $p^*=1$ if its IoU with some object is above 0.7. The best anchor for each object also counts, so that no object is left out.
 - $p^*=0$ if its IoU is below 0.3 for all objects.
@@ -152,6 +156,10 @@ Divide the picture into $S\times S$ cells, with $S=7$. Each cell predicts $5+k$ 
 So the output is a block of $S\times S\times(5+k)$ numbers. **One** CNN computes it in a single pass.
 
 ::viz{name=13-yolo}
+
+From the grid to the final boxes:
+
+::viz{name=f13-yolo}
 
 **Training.** The cell that contains the centre of the object is responsible for it. A hat marks the predictions:
 

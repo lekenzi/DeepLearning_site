@@ -15,6 +15,10 @@ export interface Viz {
   draw: (s: State, step: number, t: number) => string;
   /** one line describing the current step */
   say?: (s: State, step: number) => string;
+  /** films only: seconds of every scene. A film plays by itself while it is on screen, and t is not eased. */
+  film?: (s: State) => number[];
+  /** films only: the lecture slides it follows */
+  src?: string;
   /** pointer position in SVG units, for draggable widgets */
   drag?: (s: State, x: number, y: number, first: boolean) => void;
 }

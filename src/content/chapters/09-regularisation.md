@@ -226,6 +226,10 @@ With $n$ units there are $2^n$ thinned networks. They all share the same weights
 
 ::viz{name=9-dropout}
 
+In a network that is being trained, it looks like this:
+
+::viz{name=f9-dropout}
+
 **At test time** we can't average $2^n$ networks. Instead, use the whole network once, and multiply the output of each unit by $p$, the share of the time it was present. For a single sigmoid or softmax layer on top of the dropped units, this gives exactly the normalised *geometric* mean of all thinned networks. For deeper networks it is an approximation that works well.
 
 **Why it helps.** A unit can't rely on one particular partner, because that partner may be missing. So units can't "co-adapt". If one unit detects noses to find faces, the others must learn to find faces without it.

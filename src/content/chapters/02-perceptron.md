@@ -78,6 +78,10 @@ $w_0$ is called the **bias**. It says how willing the unit is to fire before it 
 
 **OR as inequalities.** For OR we need $w_0<0$, $w_2\ge-w_0$, $w_1\ge-w_0$ and $w_1+w_2\ge-w_0$. One solution is $w_0=-1$ and $w_1=w_2=1.1$.
 
+Watch one neuron at work, and change its inputs and weights:
+
+::viz{name=f2-neuron}
+
 ### Errors and the error surface
 
 For any choice of weights we can count how many inputs are classified wrongly. For OR with $w_0=-1$:
@@ -108,6 +112,10 @@ Call the inputs with label 1 the set $P$, and those with label 0 the set $N$.
 5. Repeat until every point is classified correctly.
 
 ::viz{name=2-learn}
+
+The same rule as a film. Each mistake turns the line a little:
+
+::viz{name=f2-learn}
 
 ### Why the update helps
 

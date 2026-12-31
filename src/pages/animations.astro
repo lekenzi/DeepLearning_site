@@ -1,0 +1,29 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+const b = import.meta.env.BASE_URL.replace(/\/$/, ''), chapters = await getCollection('chapters');
+const packs = import.meta.glob<{ default: Record<string, { title: string }> }>('../viz/f*.ts', { eager: true });
+const title = Object.fromEntries(Object.values(packs).flatMap((m) => Object.entries(m.default).map(([k, v]) => [k, v.title])));
+const G: [string, string, string[]][] = [
+  ['Building blocks', 'Neurons, activation functions and losses.', ['f2-neuron', 'f10-activations', 'f4-losses']],
+  ['Learning', 'How weights change, and which optimiser gets there first.', ['f2-learn', 'f3-descent', 'f4-train', 'f5-race', 'f6-race']],
+  ['Deep networks that train well', 'Keeping signals and gradients alive.', ['f10-gradient', 'f10-batchnorm', 'f9-dropout', 'f10-pretraining']],
+  ['Squeezing data', 'PCA and autoencoders.', ['f7-pca', 'f8-autoencoder']],
+  ['Pictures', 'What a CNN does inside, and how it finds objects.', ['f12-cnn', 'f12-rgb', 'f12-pool', 'f12-zoo', 'f12-inception', 'f12-residual', 'f13-detectors', 'f13-yolo', 'f14-gradient', 'f14-dream']],
+  ['Words and sequences', 'word2vec, RNN, LSTM, GRU and attention.', ['f11-network', 'f11-negative', 'f15-rnn', 'f16-lstm', 'f16-gru', 'f16-review', 'f16-gradient', 'f17-bottleneck', 'f17-attention']],
+  ['Transformer', 'A small trained model, opened up.', ['f18-model', 'f18-self', 'f18-heads', 'f18-position']],
+  ['Graphs and energy', 'Bayesian and Markov networks, and Boltzmann machines.', ['f19-sampling', 'f20-ring', 'f21-rbm', 'f22-chain', 'f22-cd']],
+  ['Models that create', 'VAE, NADE, MADE, GAN and diffusion.', ['f23-vae', 'f23-clouds', 'f24-nade', 'f24-made', 'f25-gan', 'f25-losses', 'f25-dcgan', 'f25-diffusion']],
+];
+const all = G.flatMap((g) => g[2]), miss = Object.keys(title).filter((k) => !all.includes(k)), extra = all.filter((k) => !title[k]);
+if (miss.length || extra.length) throw new Error('Gallery out of step: ' + [...miss, ...extra].join(', '));
+const slug = (t: string) => t.toLowerCase().replace(/[^a-z]+/g, '-'), home = (k: string) => chapters.find((c) => c.data.n === +k.slice(1).split('-')[0])!;
+---
+<Base title="Animations">
+  <main id="main" class="page prose" data-pagefind-ignore>
+    <header class="chead"><h1>Animations</h1><p class="lede">{all.length} moving pictures of what happens inside the models. Each one starts when you scroll to it. Pause it, drag the slider, or change the inputs.</p></header>
+    <ul class="gal">{G.map(([t, d, v]) => <li><a href={`#${slug(t)}`}><strong>{t}</strong> {d}</a> <small>{v.length}</small></li>)}</ul>
+    {G.map(([t, d, v]) => <section><h2 id={slug(t)}>{t}</h2><p>{d}</p>{v.map((k) => <Fragment><div class="viz" data-viz={k} id={k}><p class="viz-wait">Loading “{title[k]}”. It needs JavaScript.</p></div><p class="more">Explained in <a href={`${b}/ch/${home(k).id}/`}>chapter {home(k).data.n}, {home(k).data.title}</a></p></Fragment>)}</section>)}
+  </main>
+</Base>
+<script>import '../viz/mount';</script>

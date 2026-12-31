@@ -47,6 +47,10 @@ $$
 - **Undercomplete**, $k<n$: the code is smaller than the input. If $\hat x$ is still good, $h$ has captured the important features.
 - **Overcomplete**, $k\ge n$: the network can copy $x$ into $h$ and back. The loss is zero and nothing is learnt. Such networks need an extra restriction, which is the subject of the second half of this chapter.
 
+Watch pictures being squeezed and rebuilt. The other kinds in the list are explained further down:
+
+::viz{name=f8-autoencoder}
+
 ### Which decoder, and which loss?
 
 | Input | Decoder $f$ | Loss for one example |

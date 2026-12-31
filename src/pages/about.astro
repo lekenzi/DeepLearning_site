@@ -8,15 +8,15 @@ const fixes = await md(errata);
   <main id="main" class="page prose">
     <header class="chead"><h1>Sources and corrections</h1><p class="lede">What this site is built from, what was added, and what was fixed on the way.</p></header>
     <h2>Sources</h2>
-    <p>The chapters follow personal study notes and the lectures of the Deep Learning course (CS7015 / CS6910) by <a href="https://www.cse.iitm.ac.in/~miteshk/">Prof. Mitesh M. Khapra</a>, IIT Madras. The course is also taught in the <a href="https://study.iitm.ac.in/ds/course_pages/BSCS3004.html">IIT Madras BS degree</a>. This site is unofficial. The explanations and figures are original, and no slides are reproduced here.</p>
+    <p>The chapters follow personal study notes and the lectures of the Deep Learning course (CS7015 / CS6910) by <a href="https://www.cse.iitm.ac.in/~miteshk/">Prof. Mitesh M. Khapra</a>, IIT Madras. The course is also taught in the <a href="https://study.iitm.ac.in/ds/course_pages/BSCS3004.html">IIT Madras BS degree</a>. This site is unofficial. The explanations and figures are original, and no slides are reproduced here. Many of the moving animations follow the idea of a lecture slide. They were drawn again from scratch and run on real numbers, and the line below each one names the lecture and slide.</p>
     <h2>What was added</h2>
     <p>Boxes marked “Not from the notes” link to their original source. The interview questions, flashcards and quiz questions were written for this site. None of them come from an exam.</p>
     <h2>What was left out</h2>
-    <p>The long reading lists and the start-up map of Lecture 1, and the memes, news pictures, videos and embedded widgets of the slides. The networks that train in your browser are small ones on toy data, not the full-size networks of the papers.</p>
+    <p>The long reading lists and the start-up map of Lecture 1, and the memes, news pictures, videos and embedded widgets of the slides. The networks here are small ones on toy data, not the full-size networks of the papers. Nearly all of them train in your browser. The small transformer of chapter 18 was trained beforehand, on sentences written for this site, by a script in the <a href="https://github.com/lekenzi/DeepLearning_site/blob/main/scripts/train-transformer.py">repository</a>.</p>
     <h2>Corrections</h2>
     <p>Where the notes or slides looked wrong, the maths was worked through again. The site uses the corrected version.</p>
     <Fragment set:html={fixes} />
     <h2>How the numbers are checked</h2>
-    <p>The animations call one maths library that contains no drawing code. Its tests compare every backpropagation gradient with a numerical one, for several activations and both losses. Another test draws every animation at every step, with every control at both ends of its range.</p>
+    <p>The animations call one maths library that contains no drawing code. Its tests compare every backpropagation gradient with a numerical one, for several activations and both losses. Another test draws every animation at every step, with every control at both ends of its range. The moving ones are drawn at seven moments of every scene.</p>
   </main>
 </Base>

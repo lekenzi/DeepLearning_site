@@ -102,6 +102,10 @@ The sum collapses to one term because $y_c=0$ for every class except $\ell$. All
 
 Switch the loss to squared error with the same scores. The network is confidently wrong, and yet it hardly learns. We'll see exactly why in the comparison section.
 
+How do the common loss functions pull on a prediction? The steeper the curve, the stronger the pull:
+
+::viz{name=f4-losses}
+
 ## Backpropagation, derived
 
 We want $\partial\mathscr L/\partial W$ for every weight. Take one weight in the first layer of a thin network with one neuron per layer. The loss depends on it through a chain, so the chain rule gives
@@ -175,6 +179,10 @@ $$
 :::
 
 ::viz{name=4-backward}
+
+Now everything together, in one network that really learns:
+
+::viz{name=f4-train}
 
 ### Step 4: the slope of the activation
 

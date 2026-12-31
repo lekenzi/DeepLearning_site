@@ -140,6 +140,10 @@ Skip-gram turns the task around: given the word, predict each of its context wor
 
 Both models share one weakness: the softmax. Its denominator is a sum over the whole vocabulary, for **every** training step. There are three ways out.
 
+Both models are the same small network, used in two directions:
+
+::viz{name=f11-network}
+
 ### Way out 1: negative sampling
 
 Don't ask "which of 100,000 words is it?". Ask "does this pair come from the text, yes or no?"
@@ -162,6 +166,10 @@ P(r)=\frac{\text{count}(r)^{3/4}}{\sum_{r'}\text{count}(r')^{3/4}}
 $$
 
 The power $\frac34$ gives rare words a slightly better chance than their plain frequency would.
+
+In pictures, true pairs pull each other close and random pairs push each other away:
+
+::viz{name=f11-negative}
 
 ### Way out 2: a contrastive loss
 

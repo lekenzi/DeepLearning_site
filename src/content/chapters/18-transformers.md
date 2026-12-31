@@ -62,6 +62,10 @@ The softmax is applied to each row. $QK^\top$ is $T\times T$: one score for each
 
 ::viz{name=18-self}
 
+The same computation inside a trained transformer:
+
+::viz{name=f18-self}
+
 :::derive[Why divide by $\sqrt{d_k}$?]
 Suppose the entries of $q$ and $k$ are independent, with mean 0 and variance 1. Each product $q_mk_m$ then has mean 0 and variance 1. Their sum
 
@@ -85,6 +89,10 @@ $$
 With $h=8$ heads of width $64$, the joined vector has $8\times64=512$ numbers again. $W_O$ ($512\times512$) mixes the heads. Because each head is only an eighth as wide, eight heads cost about as much as a single one of full width.
 
 ::viz{name=18-heads}
+
+And two heads of that trained model:
+
+::viz{name=f18-heads}
 
 ## The encoder
 
@@ -176,6 +184,10 @@ Here $j$ is the position. Each pair of entries is a sine and a cosine **with the
 
 ::viz{name=18-position}
 
+Another way to see it, as a row of clocks:
+
+::viz{name=f18-position}
+
 :::derive[The distance depends only on the gap]
 Let $\omega_i=10000^{-2i/d}$. The dot product of the vectors for the positions $j$ and $j+g$ is
 
@@ -241,6 +253,10 @@ The word vectors are learnt together with the model. No word2vec is needed.
 :::beyond[one half is enough: BERT and GPT]
 [BERT](https://arxiv.org/abs/1810.04805) uses only the encoder. Each word sees both sides, and the model learns to fill in hidden words. It is good at understanding a text. [GPT](https://arxiv.org/abs/2005.14165) uses only the decoder without cross-attention. Each word sees only what comes before, and the model learns to predict the next word. It is good at writing. My other site, [LLMs, animated](https://lekenzi.github.io/LLM_site/), follows this story.
 :::
+
+A complete small transformer, trained for this page, translates a sentence:
+
+::viz{name=f18-model}
 
 ## Worked example
 

@@ -143,6 +143,10 @@ If the student isn't very intelligent, this falls to $P(l^1\mid i^0)=0.389$. If 
 
 Intelligence and difficulty are independent at first. As soon as the grade is known, they are not. This surprises many people, and it returns in the next section.
 
+The network is also a recipe for making up students:
+
+::viz{name=f19-sampling}
+
 ## Which independencies does the graph contain?
 
 We can ask this for each kind of pair:

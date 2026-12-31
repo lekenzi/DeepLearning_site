@@ -82,6 +82,14 @@ The lecture writes $\sigma$ in all six lines. In the gates it must be the logist
 
 In this small cell, the weights are set by hand, so that you can see each gate do its job. Close the input gate completely and nothing gets in. Close the forget gate (bias $-3$) and the cell remembers one word at a time.
 
+The same step with columns of numbers, gate by gate:
+
+::viz{name=f16-lstm}
+
+And over a whole sentence. Try your own review:
+
+::viz{name=f16-review}
+
 :::trap[A misleading name]
 $f_t=1$ means **keep everything**, and $f_t=0$ means forget. "Keep gate" would be a better name.
 :::
@@ -108,6 +116,8 @@ Lecture 16 writes the last line as $s_t=i_t\odot s_{t-1}+(1-i_t)\odot\tilde s_t$
 :::
 
 **How many parameters?** With $n$ inputs and $d$ units, one block $(W,U,b)$ has $d^2+dn+d$ of them. An RNN has 1 block, a GRU 3, an LSTM 4 (not counting the output layer).
+
+::viz{name=f16-gru}
 
 ## Why the gradient survives
 
@@ -146,6 +156,10 @@ On this path there is **no weight matrix and no activation slope** between the t
 ::viz{name=16-gradient}
 
 Two honest remarks. First, open gates aren't guaranteed. With forget gates near 0.5, as at a start with zero bias, the gradient of an LSTM vanishes too. It is only slower than in the RNN. That is why many people start $b_f$ at 1 or higher. [Jozefowicz and colleagues (2015)](https://proceedings.mlr.press/v37/jozefowicz15.html) found that a bias of 1 closes the gap between LSTM and GRU. Second, the solid line in the animation is the complete gradient, over all paths. The dashed one is $f_t\odot\dots\odot f_{k+1}$ alone.
+
+Watch the gradient travel:
+
+::viz{name=f16-gradient}
 
 ### Exploding gradients remain
 

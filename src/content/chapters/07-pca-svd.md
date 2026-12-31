@@ -191,6 +191,10 @@ So to keep the most variance, keep the eigenvectors with the **largest** eigenva
 
 ::viz{name=7-pca}
 
+What does PCA look for? Turn the cloud and watch its shadow:
+
+::viz{name=f7-pca}
+
 :::key
 The blue and the red curve always add up to the same total. That is why "most variance" and "least error" are one and the same goal.
 :::

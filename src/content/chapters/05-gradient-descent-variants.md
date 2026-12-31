@@ -102,6 +102,10 @@ The week 4 notes write the look-ahead as $w_t-\beta u_{t-1}$. With the notes' ow
 
 Try the plateau first. In the default run, momentum races off the plateau, but overshoots and makes a wide turn: after 120 steps it is no better than plain gradient descent. Nesterov turns earlier, and its loss is hundreds of times lower. Then try $\beta=0.98$, and watch the U-turns grow.
 
+The same race in three dimensions:
+
+::viz{name=f5-race}
+
 ## Stochastic and mini-batch gradient descent
 
 The true gradient is an average (or a sum) over **all** $N$ examples. **Stochastic gradient descent** (SGD) uses a single example for each update. **Mini-batch gradient descent** uses $B$.

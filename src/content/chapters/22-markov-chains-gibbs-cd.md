@@ -82,6 +82,10 @@ Once the chain has this distribution, it keeps it forever. The single walker sti
 
 ::viz{name=22-chain}
 
+Instead of probabilities, watch a crowd:
+
+::viz{name=f22-chain}
+
 ### When does the chain get there?
 
 Two properties matter:
@@ -215,6 +219,10 @@ $$
 **What does it cost?** $\tilde v$ isn't a true sample from the model. The gradient is **biased**. A larger $k$ reduces the bias and takes longer.
 
 ::viz{name=22-cd}
+
+What contrastive divergence compares:
+
+::viz{name=f22-cd}
 
 :::beyond[persistent chains]
 A middle way: don't start the chain anew for each update, but let it continue from its last state. The weights change only slightly at each step, so the chain stays close to the current distribution. More on this in the introduction by [Fischer and Igel (2012)](https://doi.org/10.1007/978-3-642-33275-3_2).

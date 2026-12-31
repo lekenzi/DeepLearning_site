@@ -95,6 +95,10 @@ Read the energy like this: if $w_{ij}$ is large and positive, the state is more 
 
 ::viz{name=21-rbm}
 
+Now let the machine run, up and down:
+
+::viz{name=f21-rbm}
+
 ### An RBM is a stochastic neural network
 
 Now compute the probability of a single unit.

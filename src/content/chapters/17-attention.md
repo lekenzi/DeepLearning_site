@@ -82,6 +82,10 @@ Long sentences multiply more probabilities below 1, so they get smaller scores. 
 
 ::viz{name=17-beam}
 
+This design has a weak point:
+
+::viz{name=f17-bottleneck}
+
 ## Attention
 
 An encoder that squeezes a whole sentence into one vector $h_T$ creates a bottleneck. But when translating, we don't need everything at every step.
@@ -124,6 +128,10 @@ On page 43, the lecture computes the scores from $s_t$. But $s_t$ is only known 
 ::viz{name=17-attention}
 
 This small model was trained on 27 three-word sentences in Hindi word order: subject, object, verb. It works out by itself that the English verb comes from the last word. Now try start C. The translation is still right, but the weights are less tidy.
+
+One whole translation, word by word:
+
+::viz{name=f17-attention}
 
 Attention for translation was introduced by [Bahdanau, Cho and Bengio (2014)](https://arxiv.org/abs/1409.0473). The heat map in the lecture comes from this paper.
 

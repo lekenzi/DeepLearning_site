@@ -48,11 +48,19 @@ It is "greedy" because each layer is trained for itself, without a view of the f
 
 Pre-training also makes the result depend less on the random start ([Erhan and colleagues, 2009](https://proceedings.mlr.press/v5/erhan09a.html)). A common reading is that it is simply a good **initialisation**. That raised the question: can we get one more cheaply?
 
+Step by step:
+
+::viz{name=f10-pretraining}
+
 ## Activation functions
 
 Without a non-linear function, depth is useless: $W_3W_2W_1x$ is just one matrix times $x$. So we need one. But which?
 
 ::viz{name=10-activation}
+
+All of them in motion, each with its slope:
+
+::viz{name=f10-activations}
 
 ### Sigmoid: three problems
 
@@ -114,6 +122,10 @@ A handy approximation is $x\,\sigma(1.702x)$. That is Swish with $\beta=1.702$.
 :::
 
 **In practice:** ReLU is the standard choice for convolutional networks, GELU and SiLU for transformers. Tanh and sigmoid live on inside LSTMs and GRUs, where a value between 0 and 1 is exactly what a gate needs.
+
+What does the choice do to a deep network? Follow the gradient back through ten layers:
+
+::viz{name=f10-gradient}
 
 ## Starting weights
 
@@ -182,6 +194,10 @@ $$
 | $\gamma,\beta$ | learnt scale and shift, one pair per unit |
 
 ::viz{name=10-batchnorm}
+
+The same steps as a film:
+
+::viz{name=f10-batchnorm}
 
 **Why $\gamma$ and $\beta$?** Mean 0 and variance 1 may not be the best for this layer. For tanh, it would keep most values in the nearly linear part. So the network may choose. If it learns $\gamma=\sigma$ and $\beta=\mu$, it gets the original values back.
 

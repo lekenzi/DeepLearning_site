@@ -148,6 +148,10 @@ Read it from left to right: how wrong you are, how sensitive the neuron is, and 
 
 Start at $w=-2,\ b=-2$ and watch the pace. In the first 10 steps the loss hardly moves, from 0.416 to 0.415. The start is on a plateau where the sigmoid is almost flat. After 100 steps it is 0.018, and after 1,000 it is practically zero, at $w=1.792,\ b=-2.282$. Slow progress on flat parts is the problem that chapter 5 sets out to fix.
 
+Here is the whole training of one neuron as a film. On the left the curve, on the right the point on the error surface:
+
+::viz{name=f3-descent}
+
 ## A worked example
 
 :::example[One step by hand]

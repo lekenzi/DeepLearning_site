@@ -1,0 +1,5 @@
+import { film } from './motion';
+import { fit } from './f5';
+export default {
+  'f3-descent': film({ title: 'A ball rolls down, and the curve learns', src: 'Lecture 3, slides 18 to 31 and 43, and Lecture 5, slide 30', controls: [{ k: 'w', type: 'range', label: 'Start weight w', min: -5, max: 5, step: 0.5, v: -2 }, { k: 'b', type: 'range', label: 'Start bias b', min: -5, max: 5, step: 0.5, v: -2 }, { k: 'eta', type: 'range', label: 'Learning rate', min: 0.2, max: 3, step: 0.1, v: 1 }], scenes: [[3, 'Each point of the hilly surface is one choice of w and b. Its height is the loss. The orange dot is our first guess.'], [5, 'The gradient points uphill, so we step the other way. Watch the curve on the side: every step changes it.'], [7, 'Step by step the ball reaches the low ground, and the curve gets closer to the two points.'], [3, (s) => (s.eta > 2 ? 'With large steps the ball gets there quickly, but it can also jump around.' : 'Small loss means short red lines: the curve now passes close to both points.')]], draw: fit }),
+};

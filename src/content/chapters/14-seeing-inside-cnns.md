@@ -87,6 +87,10 @@ The bracket is 1 if the condition holds, and 0 otherwise. Plain backpropagation 
 
 ::viz{name=14-gradient}
 
+The way back through the network, layer by layer:
+
+::viz{name=f14-gradient}
+
 :::beyond[can we trust these maps?]
 [Adebayo and colleagues (2018)](https://arxiv.org/abs/1810.03292) made a simple test: replace the trained weights by random ones. An honest map must change completely. Plain gradients passed. Guided backpropagation hardly changed, so its sharp pictures say more about the edges in the picture than about the network. [Grad-CAM](https://arxiv.org/abs/1610.02391) is a common alternative. It weights the feature maps of the last convolutional layer by their gradients, and gives a coarse map for each class.
 :::
@@ -124,6 +128,10 @@ The lecture writes $i_k=i_k-\eta\frac{\partial S_c(I)}{\partial i_k}$. That woul
 ::viz{name=14-dream}
 
 When Google tried this with a large network, its [dumbbells came with a piece of arm attached](https://research.google/blog/inceptionism-going-deeper-into-neural-networks/). In the training photos, somebody was usually lifting them. So the method also uncovers what a network has learnt wrongly. You can do the same with any neuron in any layer: use its activation in place of the class score.
+
+All classes at once:
+
+::viz{name=f14-dream}
 
 ## Rebuilding a picture from its features
 

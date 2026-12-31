@@ -75,6 +75,10 @@ The lecture gives these sizes. They don't fit its own formula $Ux_t$ with a colu
 
 Switch off the recurrent connection. In "deep", the first *e* is followed by *e*, the second by *p*. A network without memory can't tell them apart. The best it can do is 50:50, and its total loss can't fall below $2\ln2\approx1.39$.
 
+The whole story in one film: unrolling, reading, and learning backwards through time:
+
+::viz{name=f15-rnn}
+
 ## Training: backpropagation through time
 
 At every step, the network makes a prediction and pays a loss. The total loss is the sum:

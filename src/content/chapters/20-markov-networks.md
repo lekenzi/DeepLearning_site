@@ -138,6 +138,10 @@ The set of neighbours $\text{Ne}(X)$ is called the **Markov blanket** of $X$.
 
 ::viz{name=20-separation}
 
+Four students in a ring. Each one looks only at the two neighbours:
+
+::viz{name=f20-ring}
+
 :::beyond[the blanket in a directed graph, and a theorem]
 In a Bayesian network, the Markov blanket of a node has three parts: its parents, its children, and the other parents of its children. The last part is there because of explaining away.
 

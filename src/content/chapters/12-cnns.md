@@ -71,9 +71,15 @@ Three classic kernels, for you to try:
 In mathematics, a convolution uses $I_{i-a,j-b}$. It flips the kernel first. Without flipping, the operation is called **cross-correlation**. Deep learning libraries don't flip, but still say convolution. For learning it makes no difference: the network simply learns the flipped weights.
 :::
 
+What happens in a whole network? This small one was trained on simple shapes:
+
+::viz{name=f12-cnn}
+
 ### Colour pictures and many filters
 
 A colour picture has a depth of 3. The filter always reaches through the **whole depth**, so a $5\times5$ filter has $5\times5\times3$ weights. It only slides in two directions, so its output is one flat feature map. Use $K$ filters, and you get $K$ feature maps. They are stacked and form the input of the next layer.
+
+::viz{name=f12-rgb}
 
 ## The size of the output
 
@@ -128,6 +134,8 @@ A pooling layer makes the feature maps smaller. **Max pooling** keeps the larges
 
 A classic CNN alternates convolution (with ReLU) and pooling, and ends with a few dense layers.
 
+::viz{name=f12-pool}
+
 ## Famous networks
 
 ImageNet is a collection of labelled photos. In a yearly competition, a system had to name the object, and was allowed five guesses. The error of the winners tells the story:
@@ -168,6 +176,10 @@ So the small ones need 45% fewer weights. And they have three ReLUs in between, 
 
 VGG-16 has 138 million parameters. The first dense layer alone has 102.8 million.
 
+Fly through them and watch the volumes get smaller and deeper:
+
+::viz{name=f12-zoo}
+
 ### GoogLeNet: several filter sizes at once
 
 Which filter size is best: 1, 3 or 5? Or pooling? [GoogLeNet](https://arxiv.org/abs/1409.4842) takes all of them and stacks the results. This is called an **inception module**. Done naively, it is very expensive. The trick is a **$1\times1$ convolution**.
@@ -175,6 +187,8 @@ Which filter size is best: 1, 3 or 5? Or pooling? [GoogLeNet](https://arxiv.org/
 A $1\times1$ filter looks at a single position, but through all channels. So it computes a weighted sum of the channels. With fewer filters than input channels, it makes the stack thinner. Then the expensive $5\times5$ filters have less to do.
 
 The second trick is at the end. A dense layer on top of $7\times7\times1024$ values would need $7\cdot7\cdot1024\cdot1000\approx50$ million weights. GoogLeNet first takes the average of each feature map. That leaves 1,024 numbers, and only one million weights.
+
+::viz{name=f12-inception}
 
 ### ResNet: help for very deep networks
 
@@ -203,6 +217,10 @@ Even if $\frac{\partial F}{\partial x}$ is tiny, the $I$ remains. The gradient h
 ::viz{name=12-residual}
 
 Set the number of blocks to 3, and both networks learn. With 10, the plain one doesn't move, because the gradient of the first block is thousands of times smaller than that of the last one.
+
+Follow the signal forward and the gradient back:
+
+::viz{name=f12-residual}
 
 ResNet's recipe: batch norm after every convolution, He initialisation, SGD with momentum 0.9, mini-batches of 256, a learning rate of 0.1 that is divided by 10 when the error stops falling, weight decay of 0.0001, and no dropout.
 
