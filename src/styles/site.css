@@ -73,3 +73,5 @@ button:disabled{opacity:.45;cursor:default}
 .gal a { text-decoration: none; color: inherit; } .gal a:hover strong { text-decoration: underline; } .gal strong { display: block; }
 .more { font-size: 0.9rem; margin-top: -0.6rem; }
 .film .stage svg{min-width:0}
+.logo,.tools,.tools button,.top nav a{flex:none}
+@media(min-width:701px) and (max-width:1060px){.top{flex-wrap:wrap;gap:2px 22px}.top nav{order:3;flex-basis:100%;margin:0 -11px}.side,.rtoc{top:104px;max-height:calc(100vh - 104px)}html{scroll-padding-top:116px}}
